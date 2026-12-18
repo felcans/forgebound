@@ -1,4 +1,6 @@
-import { AFFIXES, CARD_BASES, CRAFTING_OPERATIONS } from './catalog'
+import { AFFIXES } from './affix'
+import { CARD_BASES } from './cardbase'
+import { CRAFTING_OPERATIONS } from './catalog'
 import type {
   AffixDefinition,
   AffixType,
@@ -35,6 +37,8 @@ const operationRarities: Record<CraftingOperationId, Rarity[]> = {
   chaos: ['rare'],
   divine: ['rare'],
   annul: ['magic', 'rare'],
+  sterling: ['magic', 'rare'],
+  revelation: ['magic', 'rare'],
 }
 
 function eligibleAffixes(card: CardInstance): AffixDefinition[] {
@@ -74,6 +78,7 @@ function makeAffix(definition: AffixDefinition, random: RandomSource): CardAffix
     type: definition.type,
     stat: definition.stat,
     value,
+    effect: definition.effect,
   }
 }
 
@@ -106,6 +111,41 @@ function rollAffixSet(
   return result
 }
 
+export function generateRandomCard(state: GameState, random: RandomSource = Math.random): CardInstance {
+  const base = pick(CARD_BASES, random)
+  const rarity = pick(['normal', 'magic', 'rare'] as const, random)
+  const prefixCount = rarity === 'normal'
+    ? 0
+    : rarity === 'magic'
+      ? 1
+      : Math.floor(roll(random) * 3) + 1
+  const prefixes: CardAffix[] = []
+
+  while (prefixes.length < prefixCount) {
+    const candidates = AFFIXES.filter((affix) => (
+      affix.type === 'prefix'
+      && affix.requiredTags.some((tag) => base.tags.includes(tag))
+      && !prefixes.some((prefix) => prefix.definitionId === affix.id)
+    ))
+    if (candidates.length === 0) break
+    prefixes.push(makeAffix(pick(candidates, random), random))
+  }
+
+  let idIndex = state.cards.length + 1
+  while (state.cards.some((card) => card.id === `generated-card-${idIndex}`)) {
+    idIndex += 1
+  }
+
+  return {
+    id: `generated-card-${idIndex}`,
+    baseId: base.id,
+    name: base.name,
+    rarity,
+    itemLevel: base.itemLevel,
+    affixes: prefixes,
+  }
+}
+
 function getOperationReason(card: CardInstance, operationId: CraftingOperationId): string | undefined {
   const validRarities = operationRarities[operationId]
   if (!validRarities.includes(card.rarity)) {
@@ -115,6 +155,22 @@ function getOperationReason(card: CardInstance, operationId: CraftingOperationId
   const available = eligibleAffixes(card)
   if (['annul', 'divine'].includes(operationId) && card.affixes.length === 0) {
     return `${operationName(operationId)} requires at least one modifier.`
+  }
+  if (operationId === 'sterling') {
+    if (!card.affixes.some((affix) => affix.type === 'prefix')) {
+      return 'Sterling requires a card with a prefix.'
+    }
+    if (!available.some((affix) => affix.type === 'prefix')) {
+      return 'No unused eligible prefixes are available for this card.'
+    }
+  }
+  if (operationId === 'revelation') {
+    if (!card.affixes.some((affix) => affix.type === 'suffix')) {
+      return 'Revelation requires a card with a suffix.'
+    }
+    if (!available.some((affix) => affix.type === 'suffix')) {
+      return 'No unused eligible suffixes are available for this card.'
+    }
   }
   if (['augment', 'regal', 'exalt'].includes(operationId)) {
     const maxPerType = card.rarity === 'magic' ? 1 : 3
@@ -158,15 +214,17 @@ export function getCraftingPreview(
 
   const reason = getOperationReason(card, operationId)
   const limit = card.rarity === 'magic' ? 1 : card.rarity === 'rare' ? 3 : 1
-  const openTypes: AffixType[] = operationId === 'chaos'
-    ? ['prefix', 'suffix']
-    : getAllowedTypes(card, limit)
+  let openTypes: AffixType[]
+  if (operationId === 'chaos') openTypes = ['prefix', 'suffix']
+  else if (operationId === 'sterling') openTypes = ['prefix']
+  else if (operationId === 'revelation') openTypes = ['suffix']
+  else openTypes = getAllowedTypes(card, limit)
   const applicable = operationId === 'chaos' ? baseEligibleAffixes(card) : eligibleAffixes(card)
   const visibleAffixes = ['annul', 'divine'].includes(operationId)
     ? card.affixes
       .map((affix) => AFFIXES.find((definition) => definition.id === affix.definitionId))
       .filter((affix): affix is AffixDefinition => affix !== undefined)
-    : ['transmute', 'chaos', 'augment', 'regal', 'exalt'].includes(operationId)
+    : ['transmute', 'chaos', 'augment', 'regal', 'exalt', 'sterling', 'revelation'].includes(operationId)
       ? applicable.filter((affix) => openTypes.includes(affix.type))
       : applicable
 
@@ -194,9 +252,9 @@ export function craftCard(
 
   const reason = getOperationReason(card, operationId)
   if (reason) {
-    const code = reason.includes('modifier') || reason.includes('slots')
-      ? ['annul', 'divine'].includes(operationId) ? 'NO_AFFIXES' : 'NO_ELIGIBLE_AFFIX'
-      : 'INVALID_RARITY'
+    const code = !operationRarities[operationId].includes(card.rarity)
+      ? 'INVALID_RARITY'
+      : ['annul', 'divine'].includes(operationId) ? 'NO_AFFIXES' : 'NO_ELIGIBLE_AFFIX'
     return { ok: false, error: { code, message: reason } }
   }
 
@@ -240,11 +298,31 @@ export function craftCard(
       nextCard.affixes.splice(index, 1)
       break
     }
+    case 'sterling': {
+      const prefixes = nextCard.affixes.filter((affix) => affix.type === 'prefix')
+      const replacedPrefix = pick(prefixes, random)
+      const replacementCandidates = eligibleAffixes(nextCard).filter((affix) => (
+        affix.type === 'prefix' && affix.id !== replacedPrefix.definitionId
+      ))
+      const replacement = makeAffix(pick(replacementCandidates, random), random)
+      const index = nextCard.affixes.findIndex((affix) => affix === replacedPrefix)
+      nextCard.affixes[index] = replacement
+      break
+    }
+    case 'revelation': {
+      const suffixes = nextCard.affixes.filter((affix) => affix.type === 'suffix')
+      const replacedSuffix = pick(suffixes, random)
+      const replacementCandidates = eligibleAffixes(nextCard).filter((affix) => affix.type === 'suffix')
+      const replacement = makeAffix(pick(replacementCandidates, random), random)
+      const index = nextCard.affixes.findIndex((affix) => affix === replacedSuffix)
+      nextCard.affixes[index] = replacement
+      break
+    }
   }
 
   const base = CARD_BASES.find((candidate) => candidate.id === nextCard.baseId)
   if (!base) return { ok: false, error: { code: 'CARD_NOT_FOUND', message: 'Card base not found in the catalog.' } }
-  if (operationId === 'transmute' || operationId === 'regal') {
+  if (['transmute', 'regal', 'sterling', 'revelation'].includes(operationId)) {
     const prefix = nextCard.affixes.find((affix) => affix.type === 'prefix')
     const suffix = nextCard.affixes.find((affix) => affix.type === 'suffix')
     nextCard.name = `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`

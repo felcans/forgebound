@@ -1,6 +1,6 @@
 import { createStarterState } from '../game/catalog'
-import { craftCard, type CraftResult, type CraftingOperationId } from '../game/crafting'
-import type { GameState, RandomSource } from '../game/types'
+import { craftCard, generateRandomCard, type CraftResult, type CraftingOperationId } from '../game/crafting'
+import type { CardInstance, GameState, RandomSource } from '../game/types'
 import type { GameRepository } from './GameRepository'
 
 export class GameService {
@@ -28,6 +28,14 @@ export class GameService {
 
   preview(cardId: string, operationId: CraftingOperationId): CraftResult {
     return craftCard(this.repository.load(), cardId, operationId, this.random)
+  }
+
+  generateRandomCard(): { state: GameState; card: CardInstance } {
+    const state = this.repository.load()
+    const card = generateRandomCard(state, this.random)
+    const nextState = { ...state, cards: [...state.cards, card] }
+    this.repository.save(nextState)
+    return { state: nextState, card }
   }
 
   reset(): GameState {

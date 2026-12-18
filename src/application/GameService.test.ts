@@ -48,6 +48,19 @@ describe('GameService local persistence', () => {
     expect(persistedState.currencies.transmutation).toBe(startingState.currencies.transmutation - 1)
   })
 
+  it('adds and persists a generated card', () => {
+    const storage = new MemoryStorage()
+    const service = new GameService(new LocalGameRepository(storage), () => 0)
+    const previousCardCount = service.getState().cards.length
+
+    const result = service.generateRandomCard()
+    const persistedState = JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')
+
+    expect(result.state.cards).toHaveLength(previousCardCount + 1)
+    expect(result.state.cards[result.state.cards.length - 1]).toEqual(result.card)
+    expect(persistedState.cards[persistedState.cards.length - 1]).toEqual(result.card)
+  })
+
   it('does not overwrite invalid saved JSON', () => {
     const storage = new MemoryStorage()
     storage.setItem('forgebound.game-state.v1', '{')

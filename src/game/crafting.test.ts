@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { AFFIXES } from './affix'
+import { CARD_BASES } from './cardbase'
 import { createStarterState } from './catalog'
-import { craftCard, getCraftingPreview } from './crafting'
+import { craftCard, generateRandomCard, getCraftingPreview } from './crafting'
 import type { GameState, RandomSource } from './types'
 
 const fixedRandom: RandomSource = () => 0
@@ -11,7 +13,39 @@ function cardState(cardId: string): GameState {
   return state
 }
 
+describe('card base catalog', () => {
+  it('contains 50 additional bases with unique ids and matching category and element tags', () => {
+    expect(CARD_BASES).toHaveLength(56)
+    expect(new Set(CARD_BASES.map((base) => base.id)).size).toBe(CARD_BASES.length)
+
+    for (const base of CARD_BASES) {
+      expect(base.tags).toContain(base.element)
+      expect(base.tags).toContain(base.category.toLowerCase())
+    }
+  })
+})
+
 describe('craftCard', () => {
+  it('makes every catalog affix eligible for at least one card base', () => {
+    const starter = createStarterState()
+    const eligibleAffixIds = new Set<string>()
+
+    for (const base of CARD_BASES) {
+      const card = {
+        ...starter.cards[0],
+        id: `test-${base.id}`,
+        baseId: base.id,
+        name: base.name,
+        rarity: 'normal' as const,
+        affixes: [],
+      }
+      const preview = getCraftingPreview({ ...starter, cards: [card] }, card.id, 'transmute')
+      preview.eligibleAffixes.forEach((affix) => eligibleAffixIds.add(affix.id))
+    }
+
+    expect([...eligibleAffixIds].sort()).toEqual(AFFIXES.map((affix) => affix.id).sort())
+  })
+
   it('transmutes a normal card and consumes one currency only on success', () => {
     const state = cardState('card-cinderbrand')
     const result = craftCard(state, 'card-cinderbrand', 'transmute', fixedRandom)
@@ -71,6 +105,42 @@ describe('craftCard', () => {
     if (annul.ok) expect(annul.card.affixes).toHaveLength(state.cards[0].affixes.length - 1)
   })
 
+  it('Sterling replaces one prefix without duplicating an existing affix', () => {
+    const state = cardState('card-ashen-ward')
+    const prefixCount = state.cards[0].affixes.filter((affix) => affix.type === 'prefix').length
+    const currencyBefore = state.currencies.annulment
+
+    const result = craftCard(state, 'card-ashen-ward', 'sterling', fixedRandom)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.card.affixes.filter((affix) => affix.type === 'prefix')).toHaveLength(prefixCount)
+    expect(new Set(result.card.affixes.map((affix) => affix.definitionId)).size).toBe(result.card.affixes.length)
+    expect(result.card.affixes.some((affix) => affix.definitionId === 'tempered')).toBe(false)
+    expect(result.state.currencies.annulment).toBe(currencyBefore - 1)
+  })
+
+  it('Revelation replaces a suffix without duplicating an existing affix', () => {
+    const state = cardState('card-ashen-ward')
+    const oldPrefixCount = state.cards[0].affixes.filter((affix) => affix.type === 'prefix').length
+    const oldSuffixCount = state.cards[0].affixes.filter((affix) => affix.type === 'suffix').length
+
+    const result = craftCard(state, 'card-ashen-ward', 'revelation', fixedRandom)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.card.affixes.filter((affix) => affix.type === 'prefix')).toHaveLength(oldPrefixCount)
+    expect(result.card.affixes.filter((affix) => affix.type === 'suffix')).toHaveLength(oldSuffixCount)
+    expect(new Set(result.card.affixes.map((affix) => affix.definitionId)).size).toBe(result.card.affixes.length)
+    expect(result.card.affixes.some((affix) => affix.definitionId === 'of-the-bulwark')).toBe(false)
+
+    const fullSuffixState = cardState('card-ashen-ward')
+    fullSuffixState.cards[0].affixes.push(
+      { definitionId: 'of-endurance', name: 'of Endurance', type: 'suffix', stat: 'block', value: 1 },
+    )
+    expect(getCraftingPreview(fullSuffixState, 'card-ashen-ward', 'revelation').allowed).toBe(true)
+  })
+
   it('rejects invalid actions without changing the supplied state', () => {
     const state = cardState('card-cinderbrand')
     const before = structuredClone(state)
@@ -111,6 +181,40 @@ describe('craftCard', () => {
     })
   })
 
+  describe('generateRandomCard', () => {
+    it('creates a rare card with distinct, eligible, value-rolled prefixes', () => {
+      const state = createStarterState()
+      let calls = 0
+      const random: RandomSource = () => {
+        calls += 1
+        return calls === 1 ? 0 : 0.99
+      }
+
+      const card = generateRandomCard(state, random)
+      const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+
+      expect(card.rarity).toBe('rare')
+      expect(card.affixes).toHaveLength(3)
+      expect(card.affixes.every((affix) => affix.type === 'prefix')).toBe(true)
+      expect(new Set(card.affixes.map((affix) => affix.definitionId)).size).toBe(3)
+      expect(card.affixes.every((affix) => {
+        const definition = AFFIXES.find((candidate) => candidate.id === affix.definitionId)
+        return definition?.type === 'prefix'
+          && definition.requiredTags.some((tag) => base?.tags.includes(tag))
+          && affix.value >= definition.minValue
+          && affix.value <= definition.maxValue
+      })).toBe(true)
+      expect(state.cards.some((existing) => existing.id === card.id)).toBe(false)
+    })
+
+    it('creates a normal card without affixes', () => {
+      const card = generateRandomCard(createStarterState(), fixedRandom)
+
+      expect(card.rarity).toBe('normal')
+      expect(card.affixes).toEqual([])
+    })
+  })
+
   it('does not consume currency when the target card is invalid for an operation', () => {
     const state = cardState('card-cinderbrand')
     const currencyBefore = state.currencies.annulment
@@ -125,6 +229,6 @@ describe('craftCard', () => {
     const invalidRandom = () => 1
     expect(() => craftCard(state, 'card-cinderbrand', 'transmute', invalidRandom)).toThrow(RangeError)
     expect(state.cards[0].rarity).toBe('normal')
-    expect(state.currencies.transmutation).toBe(5)
+    expect(state.currencies.transmutation).toBe(55)
   })
 })
