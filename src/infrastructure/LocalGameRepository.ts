@@ -1,4 +1,6 @@
 import { createStarterState } from '../game/catalog'
+import { AFFIXES } from '../game/affix'
+import { CARD_BASES } from '../game/cardbase'
 import type { GameRepository } from '../application/GameRepository'
 import type { GameState } from '../game/types'
 
@@ -29,12 +31,43 @@ export class LocalGameRepository implements GameRepository {
     if (!isGameState(value)) {
       throw new Error('Saved Forgebound data has an unsupported shape. It was not overwritten.')
     }
-    return value
+
+    const refreshedState = refreshDisplayNames(value)
+    if (refreshedState !== value) this.save(refreshedState)
+    return refreshedState
   }
 
   save(state: GameState): void {
     this.storage.setItem(STORAGE_KEY, JSON.stringify(state))
   }
+}
+
+function refreshDisplayNames(state: GameState): GameState {
+  const basesById = new Map(CARD_BASES.map((base) => [base.id, base]))
+  const affixesById = new Map(AFFIXES.map((affix) => [affix.id, affix]))
+  let stateChanged = false
+  const cards = state.cards.map((card) => {
+    const base = basesById.get(card.baseId)
+    const affixes = card.affixes.map((affix) => {
+      const definition = affixesById.get(affix.definitionId)
+      return definition && definition.name !== affix.name
+        ? { ...affix, name: definition.name }
+        : affix
+    })
+    const prefix = affixes.find((affix) => affix.type === 'prefix')
+    const suffix = affixes.find((affix) => affix.type === 'suffix')
+    const name = base
+      ? `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`
+      : card.name
+    const cardChanged = name !== card.name
+      || affixes.some((affix, index) => affix !== card.affixes[index])
+    if (!cardChanged) return card
+
+    stateChanged = true
+    return { ...card, name, affixes }
+  })
+
+  return stateChanged ? { ...state, cards } : state
 }
 
 function isGameState(value: unknown): value is GameState {

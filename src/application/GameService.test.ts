@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GameService } from './GameService'
 import { LocalGameRepository } from '../infrastructure/LocalGameRepository'
+import { createStarterState } from '../game/catalog'
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -59,6 +60,36 @@ describe('GameService local persistence', () => {
     expect(result.state.cards).toHaveLength(previousCardCount + 1)
     expect(result.state.cards[result.state.cards.length - 1]).toEqual(result.card)
     expect(persistedState.cards[persistedState.cards.length - 1]).toEqual(result.card)
+  })
+
+  it('refreshes saved card and affix names from their current definitions', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    const stormCard = state.cards.find((card) => card.id === 'card-stormlance')!
+    stormCard.name = 'Storm-touched Stormlance'
+    stormCard.affixes[0].name = 'Storm-touched'
+    const wardCard = state.cards.find((card) => card.id === 'card-ashen-ward')!
+    wardCard.name = 'Ashen Ward'
+    wardCard.affixes[0].name = 'Tempered'
+    wardCard.affixes[1].name = 'of the Bulwark'
+    wardCard.affixes[2].name = 'of Stillness'
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+
+    const refreshedState = new LocalGameRepository(storage).load()
+
+    expect(refreshedState.cards.find((card) => card.id === 'card-stormlance')).toMatchObject({
+      name: 'Thunder-marked Skybreak Spear',
+      affixes: [{ name: 'Thunder-marked' }],
+    })
+    expect(refreshedState.cards.find((card) => card.id === 'card-ashen-ward')).toMatchObject({
+      name: 'Bronze-tempered Runes of the Last Bastion of the Pillared Gate',
+      affixes: [
+        { name: 'Bronze-tempered' },
+        { name: 'of the Pillared Gate' },
+        { name: 'of the Stillwater Veil' },
+      ],
+    })
+    expect(JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')).toEqual(refreshedState)
   })
 
   it('does not overwrite invalid saved JSON', () => {

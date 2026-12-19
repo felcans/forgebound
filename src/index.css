@@ -1,20 +1,20 @@
 :root {
   font-family: 'Segoe UI', Arial, sans-serif;
-  color: #e8e4da;
-  background: #111313;
+  color: #f0eee7;
+  background: #080d18;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --ink: #e8e4da;
-  --muted: #898982;
-  --faint: #5e625e;
-  --line: rgba(215, 205, 178, 0.13);
-  --panel: #191c1b;
-  --panel-raised: #202422;
-  --ember: #d1844f;
-  --gold: #c8a878;
+  --ink: #f0eee7;
+  --muted: #a1aec0;
+  --faint: #718097;
+  --line: rgba(196, 181, 145, 0.18);
+  --panel: #10192a;
+  --panel-raised: #172238;
+  --ember: #bd8055;
+  --gold: #d7c08a;
   --mono: 'Cascadia Mono', Consolas, monospace;
   --serif: Georgia, 'Times New Roman', serif;
 }
@@ -35,11 +35,11 @@ button {
 }
 
 button:focus-visible {
-  outline: 2px solid #d5a667;
+  outline: 2px solid #e4cf9f;
   outline-offset: 3px;
 }
 
 ::selection {
-  color: #151513;
-  background: #d4a36a;
+  color: #09111e;
+  background: #d7c08a;
 }

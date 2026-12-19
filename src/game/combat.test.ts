@@ -73,9 +73,9 @@ describe('combat card effects', () => {
     const starter = createStarterState()
     const card = structuredClone(starter.cards[0])
     const affixes: CardAffix[] = [
-      { definitionId: 'victory-chime', name: 'Victory Chime', type: 'prefix', stat: 'utility', value: 1, effect: 'draw-if-kill' },
-      { definitionId: 'of-the-last-lantern', name: 'of the Last Lantern', type: 'suffix', stat: 'utility', value: 3, effect: 'block-if-no-block' },
-      { definitionId: 'of-the-red-reckoning', name: 'of the Red Reckoning', type: 'suffix', stat: 'utility', value: 1, effect: 'energy-if-kill' },
+      { definitionId: 'victory-chime', name: 'Thunder-chiming', type: 'prefix', stat: 'utility', value: 1, effect: 'draw-if-kill' },
+      { definitionId: 'of-the-last-lantern', name: 'of the Guarding Star', type: 'suffix', stat: 'utility', value: 3, effect: 'block-if-no-block' },
+      { definitionId: 'of-the-red-reckoning', name: "of the Red Star's Triumph", type: 'suffix', stat: 'utility', value: 1, effect: 'energy-if-kill' },
     ]
     card.affixes = affixes
     const state = createCombatState([card, ...starter.cards.slice(1, 3)], {
@@ -101,7 +101,7 @@ describe('combat card effects', () => {
     const starter = createStarterState()
     const focus = structuredClone(starter.cards.find((card) => card.id === 'card-iron-focus')!)
     focus.affixes = [
-      { definitionId: 'spare-moment', name: 'Spare Moment', type: 'prefix', stat: 'utility', value: 1, effect: 'reduce-next-cost' },
+      { definitionId: 'spare-moment', name: 'Moment-bent', type: 'prefix', stat: 'utility', value: 1, effect: 'reduce-next-cost' },
     ]
     const lance = starter.cards.find((card) => card.id === 'card-stormlance')!
     const state = createCombatState([focus, lance], {
@@ -125,7 +125,7 @@ describe('combat card effects', () => {
       createStarterState().cards.find((card) => card.id === 'card-iron-focus')!,
     )
     focus.affixes = [
-      { definitionId: 'red-mender', name: 'Red Mender', type: 'prefix', stat: 'utility', value: 3, effect: 'heal' },
+      { definitionId: 'red-mender', name: 'Life-restoring', type: 'prefix', stat: 'utility', value: 3, effect: 'heal' },
     ]
     const state = createCombatState([focus], {
       enemyHealth: 20,

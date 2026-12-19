@@ -136,7 +136,7 @@ describe('craftCard', () => {
 
     const fullSuffixState = cardState('card-ashen-ward')
     fullSuffixState.cards[0].affixes.push(
-      { definitionId: 'of-endurance', name: 'of Endurance', type: 'suffix', stat: 'block', value: 1 },
+      { definitionId: 'of-endurance', name: 'of the Long Vigil', type: 'suffix', stat: 'block', value: 1 },
     )
     expect(getCraftingPreview(fullSuffixState, 'card-ashen-ward', 'revelation').allowed).toBe(true)
   })

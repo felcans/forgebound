@@ -15,32 +15,32 @@ export const CRAFTING_OPERATIONS: CraftingOperationDefinition[] = [
 export const STARTER_STATE: GameState = {
   schemaVersion: 1,
   cards: [
-    { id: 'card-cinderbrand', baseId: 'ember-strike', name: 'Cinderbrand', rarity: 'normal', itemLevel: 1, affixes: [] },
-    { id: 'card-rimeguard', baseId: 'frost-wall', name: 'Rimeguard', rarity: 'normal', itemLevel: 1, affixes: [] },
+    { id: 'card-cinderbrand', baseId: 'ember-strike', name: 'Dawnglint Cut', rarity: 'normal', itemLevel: 1, affixes: [] },
+    { id: 'card-rimeguard', baseId: 'frost-wall', name: 'Veil of Rime', rarity: 'normal', itemLevel: 1, affixes: [] },
     {
       id: 'card-stormlance',
       baseId: 'storm-lance',
-      name: 'Stormlance',
+      name: 'Thunder-marked Skybreak Spear',
       rarity: 'magic',
       itemLevel: 2,
       affixes: [
-        { definitionId: 'storm-touched', name: 'Storm-touched', type: 'prefix', stat: 'damage', value: 3 },
+        { definitionId: 'storm-touched', name: 'Thunder-marked', type: 'prefix', stat: 'damage', value: 3 },
       ],
     },
     {
       id: 'card-ashen-ward',
       baseId: 'ashen-ward',
-      name: 'Ashen Ward',
+      name: 'Bronze-tempered Runes of the Last Bastion of the Pillared Gate',
       rarity: 'rare',
       itemLevel: 2,
       affixes: [
-        { definitionId: 'tempered', name: 'Tempered', type: 'prefix', stat: 'block', value: 2 },
-        { definitionId: 'of-the-bulwark', name: 'of the Bulwark', type: 'suffix', stat: 'block', value: 3 },
-        { definitionId: 'of-stillness', name: 'of Stillness', type: 'suffix', stat: 'block', value: 1 },
+        { definitionId: 'tempered', name: 'Bronze-tempered', type: 'prefix', stat: 'block', value: 2 },
+        { definitionId: 'of-the-bulwark', name: 'of the Pillared Gate', type: 'suffix', stat: 'block', value: 3 },
+        { definitionId: 'of-stillness', name: 'of the Stillwater Veil', type: 'suffix', stat: 'block', value: 1 },
       ],
     },
-    { id: 'card-hollow-call', baseId: 'wild-call', name: 'Call of the Hollow', rarity: 'normal', itemLevel: 3, affixes: [] },
-    { id: 'card-iron-focus', baseId: 'iron-focus', name: 'Iron Focus', rarity: 'normal', itemLevel: 1, affixes: [] },
+    { id: 'card-hollow-call', baseId: 'wild-call', name: 'The Farwood Answer', rarity: 'normal', itemLevel: 3, affixes: [] },
+    { id: 'card-iron-focus', baseId: 'iron-focus', name: 'Stillhand Discipline', rarity: 'normal', itemLevel: 1, affixes: [] },
   ],
   currencies: {
     transmutation: 55,

@@ -3,7 +3,7 @@ import type { CardBaseAffix, CardBaseDefinition } from './types'
 export const CARD_BASES: CardBaseDefinition[] = [
   {
     id: 'ember-strike',
-    name: 'Cinderbrand',
+    name: 'Dawnglint Cut',
     category: 'Attack',
     element: 'fire',
     cost: 1,
@@ -15,7 +15,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'frost-wall',
-    name: 'Rimeguard',
+    name: 'Veil of Rime',
     category: 'Defense',
     element: 'ice',
     cost: 1,
@@ -27,7 +27,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'storm-lance',
-    name: 'Stormlance',
+    name: 'Skybreak Spear',
     category: 'Attack',
     element: 'lightning',
     cost: 2,
@@ -39,7 +39,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'ashen-ward',
-    name: 'Ashen Ward',
+    name: 'Runes of the Last Bastion',
     category: 'Defense',
     element: 'fire',
     cost: 1,
@@ -51,7 +51,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'wild-call',
-    name: 'Call of the Hollow',
+    name: 'The Farwood Answer',
     category: 'Spell',
     element: 'beast',
     cost: 2,
@@ -63,7 +63,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'iron-focus',
-    name: 'Iron Focus',
+    name: 'Stillhand Discipline',
     category: 'Utility',
     element: 'physical',
     cost: 0,
@@ -76,7 +76,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'cinderhook',
-    name: 'Cinderhook',
+    name: 'Cinderwake Hook',
     category: 'Attack',
     element: 'fire',
     cost: 1,
@@ -88,7 +88,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'kiln-rhythm',
-    name: 'Kiln Rhythm',
+    name: 'Furnace Cadence',
     category: 'Attack',
     element: 'fire',
     cost: 2,
@@ -100,7 +100,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'sootveil-guard',
-    name: 'Sootveil Guard',
+    name: 'Cinderveil Mantle',
     category: 'Defense',
     element: 'fire',
     cost: 1,
@@ -112,7 +112,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'hearthglass-mantle',
-    name: 'Hearthglass Mantle',
+    name: 'Hearthglass Aegis',
     category: 'Defense',
     element: 'fire',
     cost: 2,
@@ -124,7 +124,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'ember-psalm',
-    name: 'Ember Psalm',
+    name: 'Canticle of Sparks',
     category: 'Spell',
     element: 'fire',
     cost: 2,
@@ -136,7 +136,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'furnace-verse',
-    name: 'Furnace Verse',
+    name: 'Verse of the Sunforge',
     category: 'Spell',
     element: 'fire',
     cost: 3,
@@ -148,7 +148,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'ashfall-canticle',
-    name: 'Ashfall Canticle',
+    name: 'Ashen Starfall',
     category: 'Spell',
     element: 'fire',
     cost: 1,
@@ -160,7 +160,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'coal-script',
-    name: 'Coal Script',
+    name: "Ember-Reader's Script",
     category: 'Utility',
     element: 'fire',
     cost: 0,
@@ -173,7 +173,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'salamander-lamp',
-    name: 'Salamander Lamp',
+    name: 'Hearthstar Lantern',
     category: 'Utility',
     element: 'fire',
     cost: 1,
@@ -186,7 +186,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'slag-compass',
-    name: 'Slag Compass',
+    name: 'The Heat-Seeker',
     category: 'Utility',
     element: 'fire',
     cost: 1,
@@ -199,7 +199,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'rime-needle',
-    name: 'Rime Needle',
+    name: 'Rimeglass Needle',
     category: 'Attack',
     element: 'ice',
     cost: 1,
@@ -211,7 +211,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'whiteout-brand',
-    name: 'Whiteout Brand',
+    name: "Winter's Mark",
     category: 'Attack',
     element: 'ice',
     cost: 2,
@@ -223,7 +223,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'sleetshell',
-    name: 'Sleetshell',
+    name: 'Sleetglass Carapace',
     category: 'Defense',
     element: 'ice',
     cost: 1,
@@ -235,7 +235,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'glacier-step',
-    name: 'Glacier Step',
+    name: 'Glacial Rampart',
     category: 'Defense',
     element: 'ice',
     cost: 2,
@@ -247,7 +247,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'hush-of-the-cairn',
-    name: 'Hush of the Cairn',
+    name: 'Cairn of Silent Snow',
     category: 'Spell',
     element: 'ice',
     cost: 2,
@@ -259,7 +259,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'glassfrost-echo',
-    name: 'Glassfrost Echo',
+    name: 'Shiverglass Refrain',
     category: 'Spell',
     element: 'ice',
     cost: 3,
@@ -271,7 +271,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'pale-meridian',
-    name: 'Pale Meridian',
+    name: 'Pale Star Meridian',
     category: 'Spell',
     element: 'ice',
     cost: 1,
@@ -283,7 +283,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'snowblind-map',
-    name: 'Snowblind Map',
+    name: 'Chart of White Silence',
     category: 'Utility',
     element: 'ice',
     cost: 0,
@@ -296,7 +296,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'hoarfrost-ledger',
-    name: 'Hoarfrost Ledger',
+    name: 'Ledger of the Moonlit Debt',
     category: 'Utility',
     element: 'ice',
     cost: 1,
@@ -309,7 +309,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'stillwater-sigil',
-    name: 'Stillwater Sigil',
+    name: 'Sigil of Still Waters',
     category: 'Utility',
     element: 'ice',
     cost: 1,
@@ -322,7 +322,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'volt-harrow',
-    name: 'Volt Harrow',
+    name: 'Stormhook Arc',
     category: 'Attack',
     element: 'lightning',
     cost: 1,
@@ -334,7 +334,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'thunderclasp',
-    name: 'Thunderclasp',
+    name: "Thunder's Twin Gauntlets",
     category: 'Attack',
     element: 'lightning',
     cost: 2,
@@ -346,7 +346,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'static-bastion',
-    name: 'Static Bastion',
+    name: 'Bastion of Blue Sparks',
     category: 'Defense',
     element: 'lightning',
     cost: 1,
@@ -358,7 +358,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'coilglass-screen',
-    name: 'Coilglass Screen',
+    name: 'Coilglass Parapet',
     category: 'Defense',
     element: 'lightning',
     cost: 2,
@@ -370,7 +370,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'arcs-witness',
-    name: "Arc's Witness",
+    name: 'The Witnessing Star',
     category: 'Spell',
     element: 'lightning',
     cost: 2,
@@ -382,7 +382,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'blueflash-index',
-    name: 'Blueflash Index',
+    name: 'Index of the Ninth Bolt',
     category: 'Spell',
     element: 'lightning',
     cost: 3,
@@ -394,7 +394,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'ninth-current',
-    name: 'Ninth Current',
+    name: 'Ninth Skycurrent',
     category: 'Spell',
     element: 'lightning',
     cost: 1,
@@ -406,7 +406,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'skywire-oath',
-    name: 'Skywire Oath',
+    name: 'Oath of the Skythread',
     category: 'Utility',
     element: 'lightning',
     cost: 0,
@@ -419,7 +419,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'stormglass-meter',
-    name: 'Stormglass Meter',
+    name: 'Stormglass Diviner',
     category: 'Utility',
     element: 'lightning',
     cost: 1,
@@ -432,7 +432,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'thunderhead-shelter',
-    name: 'Thunderhead Shelter',
+    name: 'Eye of the Tempest',
     category: 'Utility',
     element: 'lightning',
     cost: 1,
@@ -445,7 +445,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'fangbound-prowl',
-    name: 'Fangbound Prowl',
+    name: 'Moonfang Pursuit',
     category: 'Attack',
     element: 'beast',
     cost: 1,
@@ -457,7 +457,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'antler-maze',
-    name: 'Antler Maze',
+    name: 'Antler-Crowned Snare',
     category: 'Attack',
     element: 'beast',
     cost: 2,
@@ -469,7 +469,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'briarback-guard',
-    name: 'Briarback Guard',
+    name: 'Briarhide Bulwark',
     category: 'Defense',
     element: 'beast',
     cost: 1,
@@ -481,7 +481,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'burrowers-refuge',
-    name: "Burrower's Refuge",
+    name: "Burrower's Sanctuary",
     category: 'Defense',
     element: 'beast',
     cost: 2,
@@ -493,7 +493,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'howlkeepers-call',
-    name: "Howlkeeper's Call",
+    name: 'Chorus of the Wild',
     category: 'Spell',
     element: 'beast',
     cost: 2,
@@ -505,7 +505,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'moss-crowned-omen',
-    name: 'Moss-Crowned Omen',
+    name: 'The Green Omen',
     category: 'Spell',
     element: 'beast',
     cost: 3,
@@ -517,7 +517,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'hollow-antler-script',
-    name: 'Hollow Antler Script',
+    name: 'Rune of the Hidden Hart',
     category: 'Spell',
     element: 'beast',
     cost: 1,
@@ -529,7 +529,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'mothwing-token',
-    name: 'Mothwing Token',
+    name: "Moth's Passage Sigil",
     category: 'Utility',
     element: 'beast',
     cost: 0,
@@ -542,7 +542,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'rootcellar-charm',
-    name: 'Rootcellar Charm',
+    name: 'Roots of Renewal',
     category: 'Utility',
     element: 'beast',
     cost: 1,
@@ -555,7 +555,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'murmur-in-the-reeds',
-    name: 'Murmur in the Reeds',
+    name: 'Whisper of the Reeds',
     category: 'Utility',
     element: 'beast',
     cost: 1,
@@ -568,7 +568,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'gravel-ordinance',
-    name: 'Gravel Ordinance',
+    name: "Stonewright's Decree",
     category: 'Attack',
     element: 'physical',
     cost: 1,
@@ -580,7 +580,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'ironbark-cleaver',
-    name: 'Ironbark Cleaver',
+    name: 'Ironbark Parting',
     category: 'Attack',
     element: 'physical',
     cost: 2,
@@ -592,7 +592,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'slatewall-stance',
-    name: 'Slatewall Stance',
+    name: 'Slate Sentinel Stance',
     category: 'Defense',
     element: 'physical',
     cost: 1,
@@ -604,7 +604,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'chainmail-refrain',
-    name: 'Chainmail Refrain',
+    name: 'The Ringed Citadel',
     category: 'Defense',
     element: 'physical',
     cost: 2,
@@ -616,7 +616,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'measured-impact',
-    name: 'Measured Impact',
+    name: 'Fulcrum of the Firmament',
     category: 'Spell',
     element: 'physical',
     cost: 2,
@@ -628,7 +628,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'weight-of-stone',
-    name: 'Weight of Stone',
+    name: 'Weight of the Deep Earth',
     category: 'Spell',
     element: 'physical',
     cost: 3,
@@ -640,7 +640,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'quiet-leverage',
-    name: 'Quiet Leverage',
+    name: 'Quiet Turning',
     category: 'Spell',
     element: 'physical',
     cost: 1,
@@ -652,7 +652,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'pocket-abacus',
-    name: 'Pocket Abacus',
+    name: 'Astral Reckoner',
     category: 'Utility',
     element: 'physical',
     cost: 0,
@@ -665,7 +665,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'pilgrims-knot',
-    name: "Pilgrim's Knot",
+    name: "Pilgrim's Measure",
     category: 'Utility',
     element: 'physical',
     cost: 1,
@@ -678,7 +678,7 @@ export const CARD_BASES: CardBaseDefinition[] = [
   },
   {
     id: 'fieldstone-index',
-    name: 'Fieldstone Index',
+    name: 'Waystone Index',
     category: 'Utility',
     element: 'physical',
     cost: 1,
