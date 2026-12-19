@@ -974,6 +974,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 16px 18px 0px;
 }
 
 .detail-emblem {
@@ -1355,11 +1356,11 @@
 
 .card-description {
   display: -webkit-box;
-  margin: 12px 0 10px;
+  margin: 0% 0 10px;
   overflow: hidden;
   color: #b5b2a7;
   font-family: var(--serif);
-  font-size: 10px;
+  font-size: 9px;
   font-style: italic;
   line-height: 1.55;
   -webkit-box-orient: vertical;
@@ -1391,7 +1392,7 @@
 }
 
 .card-affix-list li {
-  font-size: 8px;
+  font-size: 10px;
   line-height: 1.4;
 }
 

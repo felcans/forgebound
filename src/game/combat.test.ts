@@ -42,9 +42,9 @@ describe('combat card effects', () => {
     const utility = CARD_BASES.find((base) => base.id === 'iron-focus')!
 
     expect(describeCardBaseAffix(getCardBaseAffixes(attack)[0], attack, { damage: 5, block: 0 }))
-      .toBe('Deal 5 (attack) damage.')
+      .toBe('Deal 5 fire damage.')
     expect(describeCardBaseAffix(getCardBaseAffixes(spell)[0], spell, { damage: 8, block: 0 }))
-      .toBe('Deal 8 (spell) damage.')
+      .toBe('Deal 8 beast damage.')
     expect(describeCardBaseAffix(getCardBaseAffixes(defense)[0], defense, { damage: 0, block: 6 }))
       .toBe('Gain 6 block.')
     expect(getCardBaseAffixes(utility).some((affix) => affix.type === 'utility')).toBe(true)

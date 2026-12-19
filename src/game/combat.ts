@@ -192,7 +192,7 @@ export function describeCardBaseAffix(
   stats: Pick<CardBaseDefinition, 'damage' | 'block'>,
 ): string {
   switch (affix.type) {
-    case 'damage': return `Deal ${stats.damage} (${base.category.toLowerCase()}) damage.`
+    case 'damage': return `Deal ${stats.damage} ${base.element.toLowerCase()} damage.`
     case 'block': return `Gain ${stats.block} block.`
     case 'utility': return describeUtilityAffix(affix)
   }

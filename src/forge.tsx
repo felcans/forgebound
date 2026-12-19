@@ -407,12 +407,17 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
         </aside>
 
         <section className="crafting-panel" aria-label="Crafting station">
-          <div className="panel-heading workbench-heading">
+          <div className="craft-description">
+            <span className="detail-emblem" aria-hidden="true">{CRAFTING_OPERATIONS.find((operation) => operation.id === selectedOperation)?.symbol}</span>
             <div>
-              <p className="section-kicker">WORKBENCH</p>
-              <h2>Choose an operation</h2>
+              <p className="section-kicker">SELECTED OPERATION</p>
+              <h3>{operationNames[selectedOperation]}</h3>
+              <p>{operationDescriptions[selectedOperation]}</p>
             </div>
-            <span className="station-number">STATION <b>01</b></span>
+          </div>
+          <div className="craft-validation">
+            <span className={`validation-light ${preview?.allowed ? 'is-ready' : ''}`} />
+            <span>{preview?.reason ?? 'Choose a card to inspect the operation.'}</span>
           </div>
 
           <div className="operation-grid">
@@ -439,18 +444,6 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
           </div>
 
           <div className="craft-detail">
-            <div className="craft-description">
-              <span className="detail-emblem" aria-hidden="true">{CRAFTING_OPERATIONS.find((operation) => operation.id === selectedOperation)?.symbol}</span>
-              <div>
-                <p className="section-kicker">SELECTED OPERATION</p>
-                <h3>{operationNames[selectedOperation]}</h3>
-                <p>{operationDescriptions[selectedOperation]}</p>
-              </div>
-            </div>
-            <div className="craft-validation">
-              <span className={`validation-light ${preview?.allowed ? 'is-ready' : ''}`} />
-              <span>{preview?.reason ?? 'Choose a card to inspect the operation.'}</span>
-            </div>
             <div className="modifier-preview">
               <div className="modifier-preview-heading">
                 <span>APPLICABLE MODIFIERS</span>
