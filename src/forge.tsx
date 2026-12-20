@@ -1,13 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AFFIXES } from './game/affix'
 import { CARD_BASES } from './game/cardbase'
 import { CRAFTING_OPERATIONS } from './game/catalog'
 import { GameService } from './application/GameService'
 import { LocalGameRepository } from './infrastructure/LocalGameRepository'
 import { getCraftingPreview, type CraftingOperationId } from './game/crafting'
-import { describeCardBaseAffix, describeUtilityAffix, getModifiedCardStats } from './game/combat'
+import {
+  describeAffixDefinition,
+  describeCardBaseAffix,
+  describeUtilityAffix,
+  getModifiedCardStats,
+} from './game/combat'
 import { getCardBaseAffixes } from './game/cardbase'
 import type { CardInstance, GameState } from './game/types'
+import { useGameStore } from './stores/gameStore'
 
 const operationDescriptions: Record<CraftingOperationId, string> = {
   transmute: 'Turn a normal card into a magic card with random modifiers.',
@@ -41,12 +47,14 @@ type SearchSuggestion = {
 const affixNameById = new Map(AFFIXES.map((affix) => [affix.id, affix.name]))
 
 function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
+  const globalSelectedCardId = useGameStore((state) => state.selectedCardId)
+  const selectGlobalCard = useGameStore((state) => state.selectCard)
+  const setCardSnapshot = useGameStore((state) => state.setCardSnapshot)
   const service = useMemo(
     () => new GameService(new LocalGameRepository(window.localStorage)),
     [],
   )
   const [game, setGame] = useState<GameState>(() => service.getState())
-  const [selectedCardId, setSelectedCardId] = useState(game.cards[0]?.id ?? '')
   const [selectedBaseId, setSelectedBaseId] = useState(
     game.cards[0]?.baseId ?? CARD_BASES[0]?.id ?? '',
   )
@@ -119,7 +127,11 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
     .filter((item) => !normalizedSearch || item.value.toLowerCase().includes(normalizedSearch))
     .slice(0, 6)
   const showSuggestions = searchFocused && filteredSuggestions.length > 0
-  const selectedBaseBucket = cardBuckets.find((bucket) => bucket.base.id === selectedBaseId)
+  const globalSelectedCard = game.cards.find((card) => card.id === globalSelectedCardId)
+  const selectedCardId = globalSelectedCardId ?? ''
+  const selectedBaseBucket = cardBuckets.find(
+    (bucket) => bucket.base.id === (globalSelectedCard?.baseId ?? selectedBaseId),
+  )
     ?? cardBuckets[0]
   const selectedBase = selectedBaseBucket?.base
   const selectedCard = selectedBaseBucket?.visibleCards.find((card) => card.id === selectedCardId)
@@ -127,6 +139,13 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
   const preview = selectedCard
     ? getCraftingPreview(game, selectedCard.id, selectedOperation)
     : undefined
+
+  useEffect(() => setCardSnapshot(game.cards), [game.cards, setCardSnapshot])
+
+  useEffect(() => {
+    const visibleSelection = selectedCard?.id ?? null
+    if (visibleSelection !== globalSelectedCardId) selectGlobalCard(visibleSelection)
+  }, [globalSelectedCardId, selectGlobalCard, selectedCard?.id])
 
   function chooseSuggestion(value: string) {
     setSearchQuery(value)
@@ -163,7 +182,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
   function addRandomCard() {
     const result = service.generateRandomCard()
     setGame(result.state)
-    setSelectedCardId(result.card.id)
+    selectGlobalCard(result.card.id)
     setSelectedBaseId(result.card.baseId)
     setSelectedOperation(result.card.rarity === 'normal'
       ? 'transmute'
@@ -180,7 +199,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
   function resetCollection() {
     const nextState = service.reset()
     setGame(nextState)
-    setSelectedCardId(nextState.cards[0]?.id ?? '')
+    selectGlobalCard(nextState.cards[0]?.id ?? null)
     setSelectedBaseId(nextState.cards[0]?.baseId ?? CARD_BASES[0]?.id ?? '')
     setSelectedOperation('transmute')
     setPreviewCard(null)
@@ -333,7 +352,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
                       onClick={() => {
                         const bucket = cardBuckets.find((candidate) => candidate.base.id === base.id)
                         setSelectedBaseId(base.id)
-                        setSelectedCardId(bucket?.visibleCards[0]?.id ?? '')
+                        selectGlobalCard(bucket?.visibleCards[0]?.id ?? null)
                         setPreviewCard(null)
                       }}
                     >
@@ -376,7 +395,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
                         key={card.id}
                         aria-pressed={isSelected}
                         onClick={() => {
-                          setSelectedCardId(card.id)
+                          selectGlobalCard(card.id)
                           setPreviewCard(null)
                         }}
                       >
@@ -451,8 +470,20 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
               </div>
               <div className="affix-pills">
                 {preview?.eligibleAffixes.length ? preview.eligibleAffixes.map((affix) => (
-                  <span className={`affix-pill ${affix.type}`} key={affix.id}>
-                    <i>{affix.type === 'prefix' ? 'P' : 'S'}</i>{affix.name}
+                  <span
+                    className={`affix-pill ${affix.type}`}
+                    key={affix.id}
+                    tabIndex={0}
+                    aria-describedby={`affix-description-${affix.id}`}
+                  >
+                    <i aria-hidden="true">{affix.type === 'prefix' ? 'P' : 'S'}</i>{affix.name}
+                    <span
+                      className="affix-tooltip"
+                      id={`affix-description-${affix.id}`}
+                      role="tooltip"
+                    >
+                      {describeAffixDefinition(affix)}
+                    </span>
                   </span>
                 )) : <span className="empty-affixes">No eligible modifiers for this operation.</span>}
               </div>

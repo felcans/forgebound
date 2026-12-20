@@ -1,17 +1,24 @@
 import { CARD_BASES, getCardBaseAffixes } from './cardbase'
 import type {
+  AffixDefinition,
+  CardAffix,
   CardBaseAffix,
   CardBaseDefinition,
-  CardAffix,
   CardInstance,
   CombatState,
+  EnemyAilment,
+  EnemyDefinition,
+  EnemyIntent,
+  Element,
+  RandomSource,
   UtilityAffixEffect,
 } from './types'
 
 export interface CombatSetup {
   playerHealth?: number
   maxPlayerHealth?: number
-  enemyHealth: number
+  enemy?: EnemyDefinition
+  enemyHealth?: number
   energy?: number
   openingHandSize?: number
 }
@@ -73,15 +80,26 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
     !Number.isInteger(setup.maxPlayerHealth ?? setup.playerHealth ?? 30)
     || (setup.maxPlayerHealth ?? setup.playerHealth ?? 30) < (setup.playerHealth ?? 30)
   ) {
-    throw new RangeError('Maximum player health must be an integer at least as large as current health.')
+    throw new RangeError('Maximum health must be an integer at least as large as current health.')
   }
-  if (!Number.isInteger(setup.enemyHealth) || setup.enemyHealth < 1) {
+  if (setup.enemyHealth !== undefined && (!Number.isInteger(setup.enemyHealth) || setup.enemyHealth < 1)) {
     throw new RangeError('Enemy health must be a positive integer.')
   }
   if (!Number.isInteger(setup.energy ?? 3) || (setup.energy ?? 3) < 0) {
     throw new RangeError('Energy must be a non-negative integer.')
   }
 
+  const enemy: EnemyDefinition = setup.enemy ?? {
+    id: 'training-enemy',
+    name: 'Training Enemy',
+    description: 'A practice foe for combat testing.',
+    maxHealth: setup.enemyHealth ?? 20,
+    intents: [{ type: 'attack', damage: 0 }],
+  }
+  if (!Number.isInteger(enemy.maxHealth) || enemy.maxHealth < 1 || enemy.intents.length === 0) {
+    throw new Error(`Enemy "${enemy.id}" must have positive health and at least one intent.`)
+  }
+  const enemyHealth = setup.enemyHealth ?? enemy.maxHealth
   const drawPile = [...deck]
   const hand = drawPile.splice(0, openingHandSize)
   const playerHealth = setup.playerHealth ?? 30
@@ -90,19 +108,34 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
     drawPile,
     hand,
     discardPile: [],
+    exhaustPile: [],
     playerHealth,
     maxPlayerHealth: setup.maxPlayerHealth ?? playerHealth,
     playerBlock: 0,
-    enemyHealth: setup.enemyHealth,
+    enemyId: enemy.id,
+    enemyName: enemy.name,
+    enemyMaxHealth: Math.max(enemy.maxHealth, enemyHealth),
+    enemyHealth,
+    enemyBlock: 0,
+    enemyIntent: enemy.intents[0],
+    enemyIntentIndex: 0,
+    enemyAilments: { burn: 0, bleed: 0, freeze: 0 },
     energy: setup.energy ?? 3,
     cardsPlayedThisTurn: 0,
     nextCardCostReduction: 0,
+    turnNumber: 1,
+    phase: 'player-turn',
+    combatLog: [`${enemy.name} prepares: ${describeEnemyIntent(enemy.intents[0])}.`],
   }
 }
 
-export function playCard(state: CombatState, cardId: string): PlayCardResult {
-  if (state.enemyHealth <= 0) {
-    return { ok: false, error: { code: 'ENCOUNTER_COMPLETE', message: 'This encounter is already complete.' } }
+export function playCard(
+  state: CombatState,
+  cardId: string,
+  random: RandomSource = Math.random,
+): PlayCardResult {
+  if (state.phase !== 'player-turn') {
+    return { ok: false, error: { code: 'ENCOUNTER_COMPLETE', message: 'This encounter is no longer in progress.' } }
   }
 
   const handIndex = state.hand.findIndex((card) => card.id === cardId)
@@ -127,33 +160,108 @@ export function playCard(state: CombatState, cardId: string): PlayCardResult {
     drawPile: [...state.drawPile],
     hand: state.hand.filter((_, index) => index !== handIndex),
     discardPile: [...state.discardPile],
+    exhaustPile: [...state.exhaustPile],
+    enemyAilments: { ...state.enemyAilments },
+    combatLog: [...state.combatLog],
     playerBlock: state.playerBlock + block,
-    enemyHealth: Math.max(0, state.enemyHealth - damage),
     energy: state.energy - energySpent,
     cardsPlayedThisTurn: state.cardsPlayedThisTurn + 1,
     nextCardCostReduction: 0,
   }
 
-  let damageDealt = Math.min(state.enemyHealth, damage)
+  let damageDealt = dealDamage(nextState, damage)
+  let elementalMessage: string | null = null
+  if (damage > 0 && nextState.enemyHealth > 0) {
+    if (base.element === 'lightning') damageDealt += dealDamage(nextState, 2)
+    elementalMessage = applyElementalEffect(nextState, base.element)
+  }
+
   for (const affix of getCardBaseAffixes(base)) {
     if (affix.type === 'utility') {
-      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value)
+      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value, random)
     }
   }
   for (const affix of card.affixes) {
     if (affix.stat === 'utility' && affix.effect) {
-      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value)
+      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value, random)
     }
   }
 
   nextState.discardPile.push(card)
+  if (nextState.enemyHealth === 0) nextState.phase = 'victory'
+
+  const messages = [`Played ${card.name}.`]
+  if (damageDealt > 0) messages.push(`Dealt ${damageDealt} damage.`)
+  if (elementalMessage) messages.push(elementalMessage)
+  const blockGained = nextState.playerBlock - state.playerBlock
+  if (blockGained > 0) messages.push(`Gained ${blockGained} block.`)
+  for (const message of messages) appendCombatLog(nextState, message)
+
   return {
     ok: true,
     state: nextState,
     card,
     energySpent,
     damageDealt,
-    blockGained: nextState.playerBlock - state.playerBlock,
+    blockGained,
+  }
+}
+
+export function endTurn(
+  state: CombatState,
+  enemy: EnemyDefinition,
+  random: RandomSource = Math.random,
+): CombatState {
+  if (state.phase !== 'player-turn') throw new Error('The player turn is not active.')
+  if (enemy.id !== state.enemyId) throw new Error(`Enemy definition "${enemy.id}" does not match this encounter.`)
+  if (enemy.intents.length === 0) throw new Error(`Enemy "${enemy.id}" must have at least one intent.`)
+
+  const nextState: CombatState = {
+    ...state,
+    drawPile: [...state.drawPile],
+    hand: [],
+    discardPile: [...state.discardPile, ...state.hand],
+    exhaustPile: [...state.exhaustPile],
+    enemyAilments: { ...state.enemyAilments },
+    combatLog: [...state.combatLog],
+  }
+
+  tickAilment(nextState, 'burn')
+  tickAilment(nextState, 'bleed')
+  if (nextState.enemyHealth === 0) {
+    nextState.phase = 'victory'
+    appendCombatLog(nextState, `${enemy.name} falls to its wounds.`)
+    return nextState
+  }
+
+  if (nextState.enemyAilments.freeze > 0) {
+    nextState.enemyAilments.freeze -= 1
+    appendCombatLog(nextState, `${enemy.name} is frozen and loses its turn.`)
+  } else {
+    resolveEnemyIntent(nextState, state.enemyIntent)
+  }
+
+  if (nextState.playerHealth === 0) {
+    nextState.phase = 'defeat'
+    appendCombatLog(nextState, 'You have been defeated.')
+    return nextState
+  }
+
+  nextState.playerBlock = 0
+  nextState.turnNumber += 1
+  nextState.energy = 3
+  nextState.cardsPlayedThisTurn = 0
+  advanceEnemyIntent(nextState, enemy)
+  drawCards(nextState, 5, random)
+  appendCombatLog(nextState, `Turn ${nextState.turnNumber} begins.`)
+  return nextState
+}
+
+export function describeEnemyIntent(intent: EnemyIntent): string {
+  switch (intent.type) {
+    case 'attack': return `Attack for ${intent.damage}`
+    case 'heavy-attack': return `Heavy attack for ${intent.damage}`
+    case 'guard': return `Gain ${intent.block} block`
   }
 }
 
@@ -186,6 +294,32 @@ export function describeUtilityAffix(affix: Pick<CardAffix, 'effect' | 'value'>)
   }
 }
 
+export function describeAffixDefinition(affix: AffixDefinition): string {
+  if (affix.stat === 'utility') {
+    if (!affix.effect) throw new Error(`Utility affix "${affix.id}" is missing an effect.`)
+    return describeUtilityAffix({ effect: affix.effect, value: affix.minValue })
+  }
+
+  const range = affix.minValue === affix.maxValue
+    ? `${affix.minValue}`
+    : `${affix.minValue} to ${affix.maxValue}`
+
+  switch (affix.stat) {
+    case 'damage':
+      return `Adds ${range} damage.`
+    case 'block':
+      return `Grants ${range} block.`
+    case 'cost': {
+      const minimum = Math.abs(affix.minValue)
+      const maximum = Math.abs(affix.maxValue)
+      const amount = minimum === maximum ? `${minimum}` : `${minimum} to ${maximum}`
+      return affix.maxValue < 0
+        ? `Reduces energy cost by ${amount}.`
+        : `Increases energy cost by ${amount}.`
+    }
+  }
+}
+
 export function describeCardBaseAffix(
   affix: CardBaseAffix,
   base: CardBaseDefinition,
@@ -198,24 +332,29 @@ export function describeCardBaseAffix(
   }
 }
 
-function applyUtilityEffect(state: CombatState, effect: UtilityAffixEffect, amount: number): number {
+function applyUtilityEffect(
+  state: CombatState,
+  effect: UtilityAffixEffect,
+  amount: number,
+  random: RandomSource,
+): number {
   const cardsPlayed = state.cardsPlayedThisTurn
 
   switch (effect) {
     case 'draw':
-      drawCards(state, amount)
+      drawCards(state, amount, random)
       break
     case 'draw-if-empty-hand':
-      if (state.hand.length === 0) drawCards(state, amount)
+      if (state.hand.length === 0) drawCards(state, amount, random)
       break
     case 'draw-if-small-hand':
-      if (state.hand.length <= 2) drawCards(state, amount)
+      if (state.hand.length <= 2) drawCards(state, amount, random)
       break
     case 'draw-if-kill':
-      if (state.enemyHealth === 0) drawCards(state, amount)
+      if (state.enemyHealth === 0) drawCards(state, amount, random)
       break
     case 'draw-per-card-played':
-      drawCards(state, amount * cardsPlayed)
+      drawCards(state, amount * cardsPlayed, random)
       break
     case 'block':
       state.playerBlock += amount
@@ -267,9 +406,79 @@ function applyUtilityEffect(state: CombatState, effect: UtilityAffixEffect, amou
   return 0
 }
 
-function drawCards(state: CombatState, amount: number): void {
-  const count = Math.min(Math.max(0, amount), state.drawPile.length)
-  state.hand.push(...state.drawPile.splice(0, count))
+function applyElementalEffect(state: CombatState, element: Element): string | null {
+  switch (element) {
+    case 'fire':
+      state.enemyAilments.burn = Math.min(9, state.enemyAilments.burn + 2)
+      return 'Applied 2 burn.'
+    case 'physical':
+      state.enemyAilments.bleed = Math.min(9, state.enemyAilments.bleed + 2)
+      return 'Applied 2 bleed.'
+    case 'ice':
+      state.enemyAilments.freeze = Math.max(1, state.enemyAilments.freeze)
+      return 'The enemy will lose its next turn to freeze.'
+    case 'lightning':
+    case 'beast':
+      return null
+  }
+}
+
+function tickAilment(state: CombatState, ailment: Extract<EnemyAilment, 'burn' | 'bleed'>): void {
+  const stacks = state.enemyAilments[ailment]
+  if (stacks === 0) return
+
+  const damage = Math.min(state.enemyHealth, stacks)
+  state.enemyHealth -= damage
+  state.enemyAilments[ailment] = Math.max(0, stacks - 1)
+  appendCombatLog(state, `${state.enemyName} takes ${damage} ${ailment} damage.`)
+}
+
+function resolveEnemyIntent(state: CombatState, intent: EnemyIntent): void {
+  if (intent.type === 'guard') {
+    state.enemyBlock += intent.block
+    appendCombatLog(state, `${state.enemyName} gains ${intent.block} block.`)
+    return
+  }
+
+  const absorbed = Math.min(state.playerBlock, intent.damage)
+  const damage = intent.damage - absorbed
+  state.playerBlock -= absorbed
+  state.playerHealth = Math.max(0, state.playerHealth - damage)
+  appendCombatLog(state, `${state.enemyName} deals ${damage} damage${absorbed > 0 ? ` (${absorbed} blocked)` : ''}.`)
+}
+
+function advanceEnemyIntent(state: CombatState, enemy: EnemyDefinition): void {
+  state.enemyIntentIndex = (state.enemyIntentIndex + 1) % enemy.intents.length
+  state.enemyIntent = enemy.intents[state.enemyIntentIndex]
+  appendCombatLog(state, `${enemy.name} prepares: ${describeEnemyIntent(state.enemyIntent)}.`)
+}
+
+function drawCards(state: CombatState, amount: number, random: RandomSource): void {
+  const count = Math.max(0, amount)
+  for (let drawn = 0; drawn < count; drawn += 1) {
+    if (state.drawPile.length === 0 && state.discardPile.length > 0) {
+      state.drawPile = shuffle(state.discardPile, random)
+      state.discardPile = []
+    }
+    const card = state.drawPile.shift()
+    if (!card) break
+    state.hand.push(card)
+  }
+}
+
+function shuffle<T>(values: T[], random: RandomSource): T[] {
+  const shuffled = [...values]
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const value = random()
+    if (!Number.isFinite(value) || value < 0 || value >= 1) {
+      throw new RangeError('Random source must return a value between 0 and 1.')
+    }
+    const swapIndex = Math.floor(value * (index + 1))
+    const current = shuffled[index]
+    shuffled[index] = shuffled[swapIndex]
+    shuffled[swapIndex] = current
+  }
+  return shuffled
 }
 
 function heal(state: CombatState, amount: number): void {
@@ -277,7 +486,14 @@ function heal(state: CombatState, amount: number): void {
 }
 
 function dealDamage(state: CombatState, amount: number): number {
-  const dealt = Math.min(state.enemyHealth, amount)
-  state.enemyHealth = Math.max(0, state.enemyHealth - amount)
-  return dealt
+  if (amount <= 0) return 0
+  const absorbed = Math.min(state.enemyBlock, amount)
+  state.enemyBlock -= absorbed
+  const damage = Math.min(state.enemyHealth, amount - absorbed)
+  state.enemyHealth -= damage
+  return damage
+}
+
+function appendCombatLog(state: CombatState, message: string): void {
+  state.combatLog = [...state.combatLog, message].slice(-8)
 }

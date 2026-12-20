@@ -1,0 +1,28 @@
+.game-canvas {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  background: #080d18;
+}
+
+.game-canvas canvas {
+  display: block;
+}
+
+.webgl-fallback,
+.webgl-recovery-notice {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 11px 15px;
+  border: 1px solid rgba(215, 192, 138, 0.4);
+  background: rgba(8, 13, 24, 0.94);
+  color: #d7c08a;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  pointer-events: none;
+}

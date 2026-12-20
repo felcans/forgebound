@@ -96,17 +96,73 @@ export interface GameState {
   currencies: Record<CurrencyId, number>
 }
 
+export type EnemyIntent =
+  | { type: 'attack'; damage: number }
+  | { type: 'heavy-attack'; damage: number }
+  | { type: 'guard'; block: number }
+
+export interface EnemyDefinition {
+  id: string
+  name: string
+  description: string
+  maxHealth: number
+  intents: EnemyIntent[]
+}
+
+export type CombatPhase = 'player-turn' | 'victory' | 'defeat'
+export type EnemyAilment = 'burn' | 'bleed' | 'freeze'
+
+export interface EnemyAilments {
+  burn: number
+  bleed: number
+  freeze: number
+}
+
 export interface CombatState {
   drawPile: CardInstance[]
   hand: CardInstance[]
   discardPile: CardInstance[]
+  exhaustPile: CardInstance[]
   playerHealth: number
   maxPlayerHealth: number
   playerBlock: number
+  enemyId: string
+  enemyName: string
+  enemyMaxHealth: number
   enemyHealth: number
+  enemyBlock: number
+  enemyIntent: EnemyIntent
+  enemyIntentIndex: number
+  enemyAilments: EnemyAilments
   energy: number
   cardsPlayedThisTurn: number
   nextCardCostReduction: number
+  turnNumber: number
+  phase: CombatPhase
+  combatLog: string[]
+}
+
+export interface MapEncounter {
+  id: string
+  name: string
+  type: 'normal' | 'elite' | 'boss'
+  enemyId: string
+}
+
+export interface MapDefinition {
+  id: string
+  name: string
+  description: string
+  environment: string
+  level: number
+  encounters: MapEncounter[]
+}
+
+export interface MapRunState {
+  mapId: string
+  encounterIndex: number
+  combat: CombatState
+  status: 'active' | 'complete' | 'defeat'
 }
 
 export interface CraftingOperationDefinition {

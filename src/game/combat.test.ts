@@ -4,8 +4,10 @@ import { CARD_BASES, getCardBaseAffixes } from './cardbase'
 import { createStarterState } from './catalog'
 import {
   createCombatState,
+  describeAffixDefinition,
   describeCardBaseAffix,
   describeUtilityAffix,
+  endTurn,
   getModifiedCardStats,
   playCard,
 } from './combat'
@@ -116,7 +118,7 @@ describe('combat card effects', () => {
     expect(firstPlay.state.nextCardCostReduction).toBe(1)
 
     const secondPlay = playCard(firstPlay.state, lance.id)
-    expect(secondPlay).toMatchObject({ ok: true, energySpent: 1 })
+    expect(secondPlay).toMatchObject({ ok: true, energySpent: 1, damageDealt: 15 })
     if (secondPlay.ok) expect(secondPlay.state.energy).toBe(0)
   })
 
@@ -157,7 +159,139 @@ describe('combat card effects', () => {
     expect(state).toEqual(before)
   })
 
+  it('resolves enemy intent, reshuffles the discard pile, and ticks fire burn', () => {
+    const starter = createStarterState()
+    const fireCard = starter.cards.find((card) => card.baseId === 'ember-strike')!
+    const enemy = {
+      id: 'test-enemy',
+      name: 'Test Enemy',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [
+        { type: 'attack' as const, damage: 5 },
+        { type: 'attack' as const, damage: 5 },
+      ],
+    }
+    const state = createCombatState([fireCard], {
+      enemy,
+      playerHealth: 20,
+      maxPlayerHealth: 20,
+      openingHandSize: 1,
+    })
+    const played = playCard(state, fireCard.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemyAilments.burn).toBe(2)
+
+    const nextTurn = endTurn(played.state, enemy, () => 0.5)
+    expect(nextTurn.enemyHealth).toBe(21)
+    expect(nextTurn.enemyAilments.burn).toBe(1)
+    expect(nextTurn.playerHealth).toBe(15)
+    expect(nextTurn.turnNumber).toBe(2)
+    expect(nextTurn.energy).toBe(3)
+    expect(nextTurn.hand.map((card) => card.id)).toEqual([fireCard.id])
+  })
+
+  it('uses ice damage to freeze an enemy through its next intent', () => {
+    const starter = createStarterState()
+    const iceBase = CARD_BASES.find((base) => base.element === 'ice' && base.damage > 0)
+    if (!iceBase) throw new Error('Expected at least one damaging ice card base.')
+    const iceCard = { ...starter.cards[0], id: 'test-ice-card', baseId: iceBase.id }
+    const enemy = {
+      id: 'test-freezable',
+      name: 'Test Freezable',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [{ type: 'attack' as const, damage: 8 }],
+    }
+    const state = createCombatState([iceCard], { enemy, openingHandSize: 1 })
+    const played = playCard(state, iceCard.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemyAilments.freeze).toBe(1)
+
+    const nextTurn = endTurn(played.state, enemy, () => 0.5)
+    expect(nextTurn.playerHealth).toBe(30)
+    expect(nextTurn.enemyAilments.freeze).toBe(0)
+    expect(nextTurn.phase).toBe('player-turn')
+    expect(nextTurn.combatLog).toContain('Test Freezable is frozen and loses its turn.')
+  })
+
+  it('uses physical damage to apply and tick bleed', () => {
+    const starter = createStarterState()
+    const physicalBase = CARD_BASES.find((base) => base.element === 'physical' && base.damage > 0)
+    if (!physicalBase) throw new Error('Expected at least one damaging physical card base.')
+    const physicalCard = { ...starter.cards[0], id: 'test-physical-card', baseId: physicalBase.id }
+    const enemy = {
+      id: 'test-bleeding',
+      name: 'Test Bleeding',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [{ type: 'attack' as const, damage: 0 }],
+    }
+    const state = createCombatState([physicalCard], { enemy, openingHandSize: 1 })
+    const played = playCard(state, physicalCard.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemyAilments.bleed).toBe(2)
+    const nextTurn = endTurn(played.state, enemy, () => 0.5)
+    expect(nextTurn.enemyHealth).toBe(30 - physicalBase.damage - 2)
+    expect(nextTurn.enemyAilments.bleed).toBe(1)
+  })
+
+  it('uses player block against attacks and enemy block against card damage', () => {
+    const starter = createStarterState()
+    const defense = starter.cards.find((card) => card.baseId === 'frost-wall')!
+    const fireCard = starter.cards.find((card) => card.baseId === 'ember-strike')!
+    const enemy = {
+      id: 'test-guard',
+      name: 'Test Guard',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [
+        { type: 'guard' as const, block: 4 },
+        { type: 'attack' as const, damage: 8 },
+      ],
+    }
+    const state = createCombatState([defense, fireCard], {
+      enemy,
+      playerHealth: 30,
+      maxPlayerHealth: 30,
+      openingHandSize: 2,
+    })
+    const defended = playCard(state, defense.id)
+    expect(defended.ok).toBe(true)
+    if (!defended.ok) return
+
+    const guardedTurn = endTurn(defended.state, enemy, () => 0.5)
+    expect(guardedTurn.enemyBlock).toBe(4)
+    expect(guardedTurn.playerHealth).toBe(30)
+    expect(guardedTurn.playerBlock).toBe(0)
+
+    const attack = playCard(guardedTurn, fireCard.id)
+    expect(attack.ok).toBe(true)
+    if (!attack.ok) return
+    expect(attack.damageDealt).toBe(3)
+    expect(attack.state.enemyBlock).toBe(0)
+
+    const nextTurn = endTurn(attack.state, enemy, () => 0.5)
+    expect(nextTurn.playerHealth).toBe(22)
+    expect(nextTurn.enemyHealth).toBe(25)
+  })
+
   it('describes utility affixes as card-game effects', () => {
     expect(describeUtilityAffix({ effect: 'draw', value: 1 })).toBe('Draw 1 card.')
+  })
+
+  it('describes applicable modifier ranges and conditional effects', () => {
+    expect(describeAffixDefinition(AFFIXES.find((affix) => affix.id === 'keen')!))
+      .toBe('Adds 1 to 3 damage.')
+    expect(describeAffixDefinition(AFFIXES.find((affix) => affix.id === 'of-efficiency')!))
+      .toBe('Reduces energy cost by 1.')
+    expect(describeAffixDefinition(AFFIXES.find((affix) => affix.id === 'of-the-quiet-hour')!))
+      .toBe('If you have 2 or fewer cards in hand, draw 1 card.')
   })
 })
