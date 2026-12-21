@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import Forge from './forge'
+import { useEffect, useState } from 'react'
+import Forge from './features/forge/ForgeScreen'
 import CombatScreen from './features/combat/CombatScreen'
 import CollectionScreen from './features/collection/CollectionScreen'
 import MapSelectionScreen from './features/maps/MapSelectionScreen'
@@ -9,6 +9,8 @@ import { getEnemyDefinition } from './game/enemies'
 import type { CardInstance, MapDefinition, MapRunState } from './game/types'
 import { GameCanvas } from './scene/GameCanvas'
 import { useGameStore } from './stores/gameStore'
+import { GameService } from './application/GameService'
+import { LocalGameRepository } from './infrastructure/LocalGameRepository'
 import './App.css'
 
 function App() {
@@ -20,10 +22,14 @@ function App() {
   const [mapDeck, setMapDeck] = useState<CardInstance[]>([])
   const [combatNotice, setCombatNotice] = useState('')
 
+  useEffect(() => {
+    const service = new GameService(new LocalGameRepository(window.localStorage))
+    setCardSnapshot(service.getState().cards)
+  }, [setCardSnapshot])
+
   function enterMap(map: MapDefinition, deck: CardInstance[]) {
     setActiveRun(startMapRun(map.id, deck))
     setMapDeck(deck)
-    setCardSnapshot(deck)
     selectCard(deck[0]?.id ?? null)
     setCombatNotice('')
     setScene('combat')
@@ -114,7 +120,6 @@ function App() {
         {screen === 'collection' && (
           <CollectionScreen
             onReturnToTitle={() => setScene('title')}
-            onCardsLoaded={setCardSnapshot}
           />
         )}
         {screen === 'combat' && activeRun && (

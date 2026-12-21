@@ -4,17 +4,17 @@ import type { CardInstance } from '../game/types'
 
 export type GameScene = 'title' | 'forge' | 'maps' | 'combat' | 'collection'
 
-export const COLLECTION_PAGE_SIZE = 4
-
 interface GameStore {
   activeScene: GameScene
   selectedCardId: string | null
+  selectedBaseId: string
+  inventoryQuery: string
   cardSnapshot: CardInstance[]
-  collectionPage: number
   setScene: (scene: GameScene) => void
   selectCard: (cardId: string | null) => void
   setCardSnapshot: (cards: CardInstance[]) => void
-  setCollectionPage: (page: number) => void
+  setSelectedBaseId: (baseId: string) => void
+  setInventoryQuery: (query: string) => void
 }
 
 const initialCards = createStarterState().cards
@@ -22,24 +22,24 @@ const initialCards = createStarterState().cards
 export const useGameStore = create<GameStore>((set) => ({
   activeScene: 'title',
   selectedCardId: initialCards[0]?.id ?? null,
+  selectedBaseId: initialCards[0]?.baseId ?? '',
+  inventoryQuery: '',
   cardSnapshot: initialCards,
-  collectionPage: 0,
   setScene: (activeScene) => set({ activeScene }),
-  selectCard: (selectedCardId) => set({ selectedCardId }),
+  selectCard: (selectedCardId) => set((state) => ({
+    selectedCardId,
+    selectedBaseId: state.cardSnapshot.find((card) => card.id === selectedCardId)?.baseId
+      ?? state.selectedBaseId,
+  })),
   setCardSnapshot: (cards) => set((state) => {
-    const selectedCardId = cards.some((card) => card.id === state.selectedCardId)
-      ? state.selectedCardId
-      : cards[0]?.id ?? null
-    const lastPage = Math.max(0, Math.ceil(cards.length / COLLECTION_PAGE_SIZE) - 1)
+    const selectedCard = cards.find((card) => card.id === state.selectedCardId) ?? cards[0]
 
     return {
       cardSnapshot: cards,
-      selectedCardId,
-      collectionPage: Math.min(state.collectionPage, lastPage),
+      selectedCardId: selectedCard?.id ?? null,
+      selectedBaseId: selectedCard?.baseId ?? state.selectedBaseId,
     }
   }),
-  setCollectionPage: (page) => set((state) => {
-    const lastPage = Math.max(0, Math.ceil(state.cardSnapshot.length / COLLECTION_PAGE_SIZE) - 1)
-    return { collectionPage: Math.min(lastPage, Math.max(0, Math.floor(page))) }
-  }),
+  setSelectedBaseId: (selectedBaseId) => set({ selectedBaseId }),
+  setInventoryQuery: (inventoryQuery) => set({ inventoryQuery }),
 }))

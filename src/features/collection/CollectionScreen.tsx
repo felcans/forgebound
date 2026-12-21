@@ -1,57 +1,110 @@
-import { useEffect, useMemo, useState } from 'react'
-import { GameService } from '../../application/GameService'
-import { LocalGameRepository } from '../../infrastructure/LocalGameRepository'
-import { getCardBaseAffixes, CARD_BASES } from '../../game/cardbase'
-import {
-  describeCardBaseAffix,
-  describeUtilityAffix,
-  getModifiedCardStats,
-} from '../../game/combat'
-import { COLLECTION_PAGE_SIZE, useGameStore } from '../../stores/gameStore'
-import type { CardInstance, GameState } from '../../game/types'
+import { useMemo, useState, type MouseEvent } from 'react'
+import { CARD_BASES } from '../../game/cardbase'
+import type { CardBaseDefinition, CardInstance } from '../../game/types'
+import CardSearch from '../cards/CardSearch'
+import { CardDisplay } from '../cards/CardDisplay'
+import { useGameStore } from '../../stores/gameStore'
 import './CollectionScreen.css'
 
-interface CollectionScreenProps {
-  onReturnToTitle: () => void
-  onCardsLoaded: (cards: CardInstance[]) => void
+type CollectionSort = 'name-asc' | 'name-desc' | 'rarity'
+type CollectionFilter = 'all' | 'owned' | 'unowned'
+
+interface CollectionEntry {
+  id: string
+  base: CardBaseDefinition
+  card: CardInstance
+  isBasePreview: boolean
 }
 
-function CollectionScreen({ onReturnToTitle, onCardsLoaded }: CollectionScreenProps) {
-  const service = useMemo(
-    () => new GameService(new LocalGameRepository(window.localStorage)),
-    [],
-  )
-  const [game] = useState<GameState>(() => service.getState())
+const rarityOrder = { unique: 0, rare: 1, magic: 2, normal: 3 }
+
+const sortLabels: Record<CollectionSort, string> = {
+  'name-asc': 'Name A–Z',
+  'name-desc': 'Name Z–A',
+  rarity: 'Rarity',
+}
+
+function CollectionScreen({ onReturnToTitle }: { onReturnToTitle: () => void }) {
+  const cards = useGameStore((state) => state.cardSnapshot)
   const selectedCardId = useGameStore((state) => state.selectedCardId)
-  const collectionPage = useGameStore((state) => state.collectionPage)
   const selectCard = useGameStore((state) => state.selectCard)
-  const setCollectionPage = useGameStore((state) => state.setCollectionPage)
-  const visibleCards = useMemo(
-    () => game.cards.slice(
-      collectionPage * COLLECTION_PAGE_SIZE,
-      (collectionPage + 1) * COLLECTION_PAGE_SIZE,
-    ),
-    [collectionPage, game.cards],
-  )
-  const selectedCard = visibleCards.find((card) => card.id === selectedCardId)
-    ?? visibleCards[0]
-  const selectedBase = selectedCard
-    ? CARD_BASES.find((base) => base.id === selectedCard.baseId)
-    : undefined
-  const stats = selectedCard && selectedBase
-    ? getModifiedCardStats(selectedBase, selectedCard)
-    : undefined
-  const pageCount = Math.ceil(game.cards.length / COLLECTION_PAGE_SIZE)
+  const searchQuery = useGameStore((state) => state.inventoryQuery)
+  const [sort, setSort] = useState<CollectionSort>('name-asc')
+  const [filter, setFilter] = useState<CollectionFilter>('all')
+  const normalizedSearch = searchQuery.trim().toLowerCase()
 
-  useEffect(() => onCardsLoaded(game.cards), [game.cards, onCardsLoaded])
-
-  useEffect(() => {
-    if (visibleCards.length === 0) {
-      selectCard(null)
-    } else if (!visibleCards.some((card) => card.id === selectedCardId)) {
-      selectCard(visibleCards[0].id)
+  const entries = useMemo<CollectionEntry[]>(() => {
+    const cardsByBaseId = new Map<string, CardInstance[]>()
+    for (const card of cards) {
+      const baseCards = cardsByBaseId.get(card.baseId) ?? []
+      baseCards.push(card)
+      cardsByBaseId.set(card.baseId, baseCards)
     }
-  }, [selectedCardId, selectCard, visibleCards])
+
+    return CARD_BASES.flatMap<CollectionEntry>((base) => {
+      const baseCards = cardsByBaseId.get(base.id) ?? []
+      if (baseCards.length === 0) {
+        return [{
+          id: `base-preview:${base.id}`,
+          base,
+          card: {
+            id: `base-preview:${base.id}`,
+            baseId: base.id,
+            name: base.name,
+            rarity: 'normal' as const,
+            itemLevel: base.itemLevel,
+            affixes: [],
+          },
+          isBasePreview: true,
+        }]
+      }
+
+      return baseCards.map((card) => ({
+        id: card.id,
+        base,
+        card,
+        isBasePreview: false,
+      }))
+    })
+  }, [cards])
+
+  const visibleEntries = useMemo(() => entries
+    .filter((entry) => (
+      filter === 'all'
+      || (filter === 'owned' && !entry.isBasePreview)
+      || (filter === 'unowned' && entry.isBasePreview)
+    ))
+    .filter((entry) => {
+      if (!normalizedSearch) return true
+      const searchableText = [
+        entry.base.name,
+        entry.card.name,
+        ...entry.card.affixes.map((affix) => affix.name),
+      ].join(' ').toLowerCase()
+      return searchableText.includes(normalizedSearch)
+    })
+    .sort((a, b) => {
+      const ownershipOrder = Number(a.isBasePreview) - Number(b.isBasePreview)
+      if (ownershipOrder !== 0) return ownershipOrder
+
+      if (sort === 'rarity') {
+        const rarityDifference = rarityOrder[a.card.rarity] - rarityOrder[b.card.rarity]
+        if (rarityDifference !== 0) return rarityDifference
+      } else if (sort === 'name-desc') {
+        return b.card.name.localeCompare(a.card.name)
+      }
+      return a.card.name.localeCompare(b.card.name)
+    }), [entries, filter, normalizedSearch, sort])
+
+  function chooseSort(value: CollectionSort, event: MouseEvent<HTMLButtonElement>) {
+    setSort(value)
+    event.currentTarget.closest('details')?.removeAttribute('open')
+  }
+
+  function chooseFilter(value: CollectionFilter, event: MouseEvent<HTMLButtonElement>) {
+    setFilter(value)
+    event.currentTarget.closest('details')?.removeAttribute('open')
+  }
 
   return (
     <main className="collection-screen">
@@ -60,69 +113,75 @@ function CollectionScreen({ onReturnToTitle, onCardsLoaded }: CollectionScreenPr
           <span className="brand-mark"><span>F</span></span>
           <span>FORGE<span className="wordmark-light">BOUND</span></span>
         </button>
-        <span className="collection-header-label">THE CELESTIAL ARCHIVE</span>
-        <button className="collection-back-button" onClick={onReturnToTitle}>Return to title</button>
+        <div className="collection-header-controls">
+          <CardSearch compact />
+          <details className="collection-menu">
+            <summary aria-label={`Sort cards, currently ${sortLabels[sort]}`}>
+              Sort <span aria-hidden="true">⌄</span>
+            </summary>
+            <div className="collection-menu-options" role="group" aria-label="Sort cards">
+              {(Object.keys(sortLabels) as CollectionSort[]).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={sort === value}
+                  onClick={(event) => chooseSort(value, event)}
+                >
+                  {sortLabels[value]}
+                </button>
+              ))}
+            </div>
+          </details>
+          <details className="collection-menu">
+            <summary aria-label={`Filter cards, currently ${filter}`}>
+              Filter <span aria-hidden="true">⌄</span>
+            </summary>
+            <div className="collection-menu-options" role="group" aria-label="Filter card ownership">
+              {([
+                ['all', 'All cards and bases'],
+                ['owned', 'Owned cards'],
+                ['unowned', 'Unowned bases'],
+              ] as const).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={filter === value}
+                  onClick={(event) => chooseFilter(value, event)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </details>
+          <button className="collection-back-button" onClick={onReturnToTitle}>Return to title</button>
+        </div>
       </header>
 
-      <section className="collection-intro">
-        <p className="section-kicker">CARD ARCHIVE <span>—</span> 3D COLLECTION</p>
-        <h1>Artifacts of the archive</h1>
-        <p>Hover to raise a card. Select one on the display to inspect its details.</p>
-      </section>
-
-      <aside className="collection-inspector" aria-live="polite">
-        <p className="section-kicker">CARD INSPECTION</p>
-        {selectedCard && selectedBase && stats ? (
-          <>
-            <p className="collection-rarity">{selectedCard.rarity} · {selectedBase.category} · {selectedBase.element}</p>
-            <h2>{selectedCard.name}</h2>
-            <p className="collection-card-description">{selectedBase.description}</p>
-            <div className="collection-stat-list">
-              <span><small>COST</small><strong>{stats.cost}</strong></span>
-              {stats.damage > 0 && <span><small>DAMAGE</small><strong>{stats.damage}</strong></span>}
-              {stats.block > 0 && <span><small>BLOCK</small><strong>{stats.block}</strong></span>}
+      <p className="collection-results" role="status">
+        {visibleEntries.length} {visibleEntries.length === 1 ? 'CARD' : 'CARDS'}
+        {filter !== 'all' ? ` · ${filter.toUpperCase()}` : ''}
+      </p>
+      {visibleEntries.length > 0 ? (
+        <section className="collection-card-grid" aria-label="Card collection">
+          {visibleEntries.map((entry) => (
+            <div
+              className={`collection-card-tile ${entry.isBasePreview ? 'is-base-preview' : ''}`}
+              key={entry.id}
+            >
+              {entry.isBasePreview && <span className="collection-base-badge">BASE PREVIEW</span>}
+              <CardDisplay
+                card={entry.card}
+                base={entry.base}
+                basePreview={entry.isBasePreview}
+                isSelected={!entry.isBasePreview && selectedCardId === entry.card.id}
+                onSelect={!entry.isBasePreview ? () => selectCard(entry.card.id) : undefined}
+              />
             </div>
-            <ul className="collection-affixes">
-              {getCardBaseAffixes(selectedBase).map((affix, index) => (
-                <li key={`base-${index}`}>{describeCardBaseAffix(affix, selectedBase, stats)}</li>
-              ))}
-              {selectedCard.affixes.map((affix) => (
-                <li key={affix.definitionId}>
-                  {affix.stat === 'utility' && affix.effect
-                    ? describeUtilityAffix(affix)
-                    : `${affix.name}: ${affix.value > 0 ? '+' : ''}${affix.value} ${affix.stat}`}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="collection-empty">No cards are available in the archive yet.</p>
-        )}
-      </aside>
-
-      <nav className="collection-pagination" aria-label="Card collection pages">
-        <button
-          type="button"
-          onClick={() => setCollectionPage(collectionPage - 1)}
-          disabled={collectionPage === 0}
-        >
-          Previous
-        </button>
-        <span>
-          {game.cards.length === 0 ? 0 : collectionPage + 1}
-          {' / '}
-          {pageCount}
-        </span>
-        <button
-          type="button"
-          onClick={() => setCollectionPage(collectionPage + 1)}
-          disabled={collectionPage + 1 >= pageCount}
-        >
-          Next
-        </button>
-      </nav>
-
-      <p className="collection-scene-caption" aria-hidden="true">MIDNIGHT TABLE · CHAMPAGNE GOLD · CELESTIAL SILVER</p>
+          ))}
+        </section>
+      ) : (
+        <p className="collection-empty" role="status">No cards match the current search and filter.</p>
+      )}
     </main>
   )
 }
