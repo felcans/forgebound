@@ -11,7 +11,21 @@ import {
   getModifiedCardStats,
   playCard,
 } from './combat'
-import type { CardAffix } from './types'
+import type { CardAffix, CardInstance } from './types'
+
+function createTestCard(baseId: string): CardInstance {
+  const base = CARD_BASES.find((candidate) => candidate.id === baseId)
+  if (!base) throw new Error(`Missing card base: ${baseId}`)
+
+  return {
+    id: `test-${base.id}`,
+    baseId: base.id,
+    name: base.name,
+    rarity: 'normal',
+    itemLevel: base.itemLevel,
+    affixes: [],
+  }
+}
 
 describe('affix catalog', () => {
   it('contains 50 prefixes, 50 suffixes, and 25 executable utility affixes', () => {
@@ -58,7 +72,7 @@ describe('combat card effects', () => {
 
   it('resolves utility base affixes when playing cards', () => {
     const starter = createStarterState()
-    const focus = starter.cards.find((card) => card.id === 'card-iron-focus')!
+    const focus = createTestCard('iron-focus')
     const rimeguard = starter.cards.find((card) => card.id === 'card-rimeguard')!
     const state = createCombatState([focus, rimeguard], {
       enemyHealth: 20,
@@ -101,7 +115,7 @@ describe('combat card effects', () => {
 
   it('uses a cost-reduction utility effect on the next card played', () => {
     const starter = createStarterState()
-    const focus = structuredClone(starter.cards.find((card) => card.id === 'card-iron-focus')!)
+    const focus = createTestCard('iron-focus')
     focus.affixes = [
       { definitionId: 'spare-moment', name: 'Moment-bent', type: 'prefix', stat: 'utility', value: 1, effect: 'reduce-next-cost' },
     ]
@@ -123,9 +137,7 @@ describe('combat card effects', () => {
   })
 
   it('caps utility healing at maximum health', () => {
-    const focus = structuredClone(
-      createStarterState().cards.find((card) => card.id === 'card-iron-focus')!,
-    )
+    const focus = createTestCard('iron-focus')
     focus.affixes = [
       { definitionId: 'red-mender', name: 'Life-restoring', type: 'prefix', stat: 'utility', value: 3, effect: 'heal' },
     ]

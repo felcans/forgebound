@@ -14,4 +14,5 @@ export const SCENE_CAMERA_CONFIG: Record<GameScene, SceneCameraConfig> = {
   maps: { position: [-0.5, 5.8, 9.4], target: [0, -0.7, 0], fov: 40 },
   combat: { position: [0, 6.1, 9.5], target: [0, -0.85, 0], fov: 39 },
   collection: { position: [0, 5.8, 9.4], target: [0, -0.65, 0], fov: 39 },
+  decks: { position: [0, 5.8, 9.4], target: [0, -0.65, 0], fov: 39 },
 }

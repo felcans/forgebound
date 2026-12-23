@@ -161,7 +161,17 @@ describe('craftCard', () => {
       reason: expect.stringContaining('need'),
     })
 
-    const noPoolState = cardState('card-iron-focus')
+    const noPoolState = createStarterState()
+    const utilityBase = CARD_BASES.find((base) => base.id === 'iron-focus')
+    if (!utilityBase) throw new Error('Expected the iron-focus utility card base.')
+    noPoolState.cards = [{
+      ...noPoolState.cards[0],
+      id: 'card-iron-focus',
+      baseId: utilityBase.id,
+      name: utilityBase.name,
+      itemLevel: utilityBase.itemLevel,
+      affixes: [],
+    }]
     expect(getCraftingPreview(noPoolState, 'card-iron-focus', 'transmute').allowed).toBe(true)
     expect(craftCard(noPoolState, 'card-iron-focus', 'transmute', fixedRandom).ok).toBe(true)
   })

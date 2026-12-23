@@ -1,13 +1,13 @@
-import { CARD_BASES, getCardBaseAffixes } from '../../game/cardbase'
+import { useEffect, useRef, useState } from 'react'
+import { CARD_BASES } from '../../game/cardbase'
 import {
-  describeCardBaseAffix,
   describeEnemyIntent,
-  describeUtilityAffix,
   getModifiedCardStats,
 } from '../../game/combat'
 import { getEnemyDefinition } from '../../game/enemies'
 import { getMapDefinition } from '../../game/maps'
-import type { CardAffix, CardInstance, MapRunState } from '../../game/types'
+import { CardDisplay } from '../cards/CardDisplay'
+import type { CardInstance, MapRunState } from '../../game/types'
 import './CombatScreen.css'
 
 interface CombatScreenProps {
@@ -33,6 +33,14 @@ function CombatScreen({
   const combat = run.combat
   const healthPercent = Math.max(0, (combat.enemyHealth / combat.enemyMaxHealth) * 100)
   const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active'
+  const [isCombatLogOpen, setIsCombatLogOpen] = useState(false)
+  const combatLogRef = useRef<HTMLOListElement>(null)
+
+  useEffect(() => {
+    if (isCombatLogOpen && combatLogRef.current) {
+      combatLogRef.current.scrollTop = combatLogRef.current.scrollHeight
+    }
+  }, [combat.combatLog, isCombatLogOpen])
 
   return (
     <main className="combat-screen">
@@ -162,64 +170,74 @@ function CombatScreen({
               {actionNotice && <p className="combat-action-notice" role="alert">{actionNotice}</p>}
               {combat.hand.length > 0 ? (
                 <div className="combat-hand">
-                  {combat.hand.map((card) => (
-                    <CombatCard
-                      card={card}
-                      disabled={!isPlayerTurn || Math.max(0, cardCost(card) - combat.nextCardCostReduction) > combat.energy}
-                      key={card.id}
-                      onPlay={() => onPlayCard(card.id)}
-                    />
-                  ))}
+                  {combat.hand.map((card) => {
+                    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+                    if (!base) return null
+                    const isDisabled = !isPlayerTurn || Math.max(0, cardCost(card) - combat.nextCardCostReduction) > combat.energy
+                    return (
+                      <div key={card.id} className={`combat-card-wrapper ${isDisabled ? 'is-disabled' : ''}`}>
+                        <CardDisplay
+                          card={card}
+                          base={base}
+                          isSelected={false}
+                          onSelect={!isDisabled ? () => onPlayCard(card.id) : undefined}
+                        />
+                      </div>
+                    )
+                  })}
                 </div>
               ) : (
                 <p className="empty-hand">Your hand is empty. End your turn to draw again.</p>
               )}
             </div>
-            <aside className="combat-log-panel">
-              <p className="section-kicker">COMBAT LOG</p>
-              <ol aria-live="polite">
-                {combat.combatLog.slice(-5).reverse().map((entry, index) => (
-                  <li className={index === 0 ? 'latest-log-entry' : ''} key={`${entry}-${index}`}>{entry}</li>
-                ))}
+          </section>
+          <button
+            type="button"
+            className="combat-log-toggle"
+            aria-expanded={isCombatLogOpen}
+            aria-controls="combat-log-overlay"
+            aria-label={`${isCombatLogOpen ? 'Hide' : 'Show'} combat log (${combat.combatLog.length} messages)`}
+            onClick={() => setIsCombatLogOpen((isOpen) => !isOpen)}
+          >
+            <span aria-hidden="true">▤</span> Combat log
+            <span className="combat-log-count">{combat.combatLog.length}</span>
+          </button>
+          {isCombatLogOpen && (
+            <aside className="combat-log-overlay" id="combat-log-overlay" aria-label="Combat log">
+              <header className="combat-log-header">
+                <div>
+                  <p className="section-kicker">ENCOUNTER FEED</p>
+                  <h2>Combat log</h2>
+                </div>
+                <button
+                  type="button"
+                  className="combat-log-close"
+                  aria-label="Close combat log"
+                  onClick={() => setIsCombatLogOpen(false)}
+                >
+                  ×
+                </button>
+              </header>
+              <ol className="combat-log-messages" aria-live="polite" ref={combatLogRef}>
+                {combat.combatLog.map((entry, index) => {
+                  const isEnemyMessage = entry.startsWith(`${enemy.name} `)
+                  return (
+                    <li
+                      className={`combat-log-message ${isEnemyMessage ? 'is-enemy' : 'is-player'} ${index === combat.combatLog.length - 1 ? 'is-latest' : ''}`}
+                      key={`${entry}-${index}`}
+                    >
+                      <span className="combat-log-speaker">{isEnemyMessage ? enemy.name : 'You'}</span>
+                      <span>{entry}</span>
+                    </li>
+                  )
+                })}
               </ol>
               <p className="ailment-key">Fire damage burns · Physical damage bleeds · Ice damage freezes</p>
             </aside>
-          </section>
+          )}
         </>
       )}
     </main>
-  )
-}
-
-function CombatCard({ card, disabled, onPlay }: { card: CardInstance; disabled: boolean; onPlay: () => void }) {
-  const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
-  if (!base) return null
-  const stats = getModifiedCardStats(base, card)
-  const baseEffects = getCardBaseAffixes(base).map((affix) => describeCardBaseAffix(affix, base, stats))
-  const modifierEffects = card.affixes.map(describeCardAffix)
-
-  return (
-    <button
-      type="button"
-      className={`combat-card card-element-${base.element}`}
-      onClick={onPlay}
-      disabled={disabled}
-      aria-label={`Play ${card.name}, cost ${stats.cost}`}
-    >
-      <span className="card-cost">{stats.cost}</span>
-      <span className="card-rarity">{card.rarity}</span>
-      <span className="combat-card-name">{card.name}</span>
-      <span className="combat-card-base">{base.category} · {base.element}</span>
-      <span className="combat-card-description">{base.description}</span>
-      <span className="combat-card-stats">
-        {stats.damage > 0 && <span>DMG {stats.damage}</span>}
-        {stats.block > 0 && <span>BLK {stats.block}</span>}
-        {base.element === 'lightning' && stats.damage > 0 && <span>BURST +2</span>}
-      </span>
-      <span className="combat-card-effects">
-        {[...baseEffects, ...modifierEffects].map((effect, index) => <span key={`${effect}-${index}`}>{effect}</span>)}
-      </span>
-    </button>
   )
 }
 
@@ -227,12 +245,6 @@ function cardCost(card: CardInstance): number {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return Number.POSITIVE_INFINITY
   return getModifiedCardStats(base, card).cost
-}
-
-function describeCardAffix(affix: CardAffix): string {
-  if (affix.stat === 'utility' && affix.effect) return describeUtilityAffix(affix)
-  const sign = affix.value > 0 ? '+' : ''
-  return `${affix.name}: ${sign}${affix.value} ${affix.stat}`
 }
 
 export default CombatScreen

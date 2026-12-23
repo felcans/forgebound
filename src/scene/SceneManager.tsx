@@ -22,7 +22,7 @@ export function SceneManager() {
       {scene === 'forge' ? <ForgeEnvironment /> : null}
       {scene === 'collection' ? <CollectionEnvironment /> : null}
       {scene === 'combat' ? <BattleEnvironment /> : null}
-      {scene === 'title' || scene === 'maps' ? <MainEnvironment /> : null}
+      {scene === 'title' || scene === 'maps' || scene === 'decks' ? <MainEnvironment /> : null}
 
       {scene === 'forge' && selectedCard && (
         <Card3D

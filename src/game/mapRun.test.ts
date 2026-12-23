@@ -13,7 +13,7 @@ describe('map runs', () => {
     expect(run.status).toBe('active')
     expect(run.encounterIndex).toBe(0)
     expect(run.combat.hand).toHaveLength(5)
-    expect(run.combat.drawPile).toHaveLength(1)
+    expect(run.combat.drawPile).toHaveLength(5)
     expect(run.combat.energy).toBe(3)
     expect(run.combat.enemyId).toBe(MAPS[0].encounters[0].enemyId)
   })

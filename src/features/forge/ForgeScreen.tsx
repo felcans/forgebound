@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CARD_BASES } from '../../game/cardbase'
 import { CRAFTING_OPERATIONS } from '../../game/catalog'
+import { DeckService } from '../../application/DeckService'
 import { GameService } from '../../application/GameService'
+import { LocalDeckRepository } from '../../infrastructure/LocalDeckRepository'
 import { LocalGameRepository } from '../../infrastructure/LocalGameRepository'
 import { getCraftingPreview, type CraftingOperationId } from '../../game/crafting'
 import { describeAffixDefinition } from '../../game/combat'
@@ -39,10 +41,12 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
   const selectGlobalCard = useGameStore((state) => state.selectCard)
   const setCardSnapshot = useGameStore((state) => state.setCardSnapshot)
   const setInventoryQuery = useGameStore((state) => state.setInventoryQuery)
-  const service = useMemo(
-    () => new GameService(new LocalGameRepository(window.localStorage)),
-    [],
-  )
+  const repository = useMemo(() => new LocalGameRepository(window.localStorage), [])
+  const service = useMemo(() => new GameService(repository), [repository])
+  const deckService = useMemo(() => new DeckService(
+    new LocalDeckRepository(window.localStorage),
+    repository,
+  ), [repository])
   const [game, setGame] = useState<GameState>(() => service.getState())
   const [selectedOperation, setSelectedOperation] =
     useState<CraftingOperationId>('transmute')
@@ -110,7 +114,14 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
     setSelectedOperation('transmute')
     setPreviewCard(null)
     setInventoryQuery('')
-    setNotice('Your starter collection has been restored.')
+    try {
+      deckService.resetStarterDeck(nextState.cards)
+      setNotice('Your starter collection and premade deck have been restored.')
+    } catch (error) {
+      setNotice(error instanceof Error
+        ? `Starter collection restored, but the premade deck could not be refreshed: ${error.message}`
+        : 'Starter collection restored, but the premade deck could not be refreshed.')
+    }
   }
 
   return (

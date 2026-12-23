@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GameService } from './GameService'
 import { LocalGameRepository } from '../infrastructure/LocalGameRepository'
 import { createStarterState } from '../game/catalog'
+import { CARD_BASES } from '../game/cardbase'
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -60,6 +61,23 @@ describe('GameService local persistence', () => {
     expect(result.state.cards).toHaveLength(previousCardCount + 1)
     expect(result.state.cards[result.state.cards.length - 1]).toEqual(result.card)
     expect(persistedState.cards[persistedState.cards.length - 1]).toEqual(result.card)
+  })
+
+  it('restores five attack cards and five defense cards', () => {
+    const storage = new MemoryStorage()
+    const service = new GameService(new LocalGameRepository(storage))
+
+    const restoredState = service.reset()
+    const categories = restoredState.cards.map(
+      (card) => CARD_BASES.find((base) => base.id === card.baseId)?.category,
+    )
+    const persistedState = JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')
+
+    expect(restoredState.cards).toHaveLength(10)
+    expect(categories.filter((category) => category === 'Attack')).toHaveLength(5)
+    expect(categories.filter((category) => category === 'Defense')).toHaveLength(5)
+    expect(categories.every((category) => category === 'Attack' || category === 'Defense')).toBe(true)
+    expect(persistedState.cards).toEqual(restoredState.cards)
   })
 
   it('refreshes saved card and affix names from their current definitions', () => {

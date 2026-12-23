@@ -90,6 +90,13 @@ export interface CardInstance {
   affixes: CardAffix[]
 }
 
+export interface DeckDefinition {
+  id: string
+  name: string
+  cardIds: (string | null)[]
+  updatedAt: string
+}
+
 export interface GameState {
   schemaVersion: 1
   cards: CardInstance[]

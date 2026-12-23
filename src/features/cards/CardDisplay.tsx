@@ -4,6 +4,7 @@ import {
   describeUtilityAffix,
   getModifiedCardStats,
 } from '../../game/combat'
+import { getCardArtClassName } from '../../game/cardArtMapping'
 import type { CardBaseDefinition, CardInstance } from '../../game/types'
 
 interface CardDisplayProps {
@@ -43,12 +44,9 @@ export function CardDisplay({
         }
       } : undefined}
     >
-      <div className={`card-art art-${base.element}`}>
-        <span className="art-grain" />
-        <span className="card-element-mark">{base.element === 'ice' ? '❄' : base.element === 'lightning' ? 'ϟ' : base.element === 'beast' ? '♧' : '✦'}</span>
+      <div className={`card-art art-${base.element} ${getCardArtClassName(base)} rarity-border-${card.rarity}`}>
         <span className="card-level">ILVL {card.itemLevel.toString().padStart(2, '0')}</span>
         <span className="card-cost">{stats.cost}</span>
-        <span className="art-horizon" />
       </div>
       <div className="large-card-body">
         <div className="large-card-heading">

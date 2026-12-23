@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createStarterState } from '../game/catalog'
 import type { CardInstance } from '../game/types'
 
-export type GameScene = 'title' | 'forge' | 'maps' | 'combat' | 'collection'
+export type GameScene = 'title' | 'forge' | 'maps' | 'combat' | 'collection' | 'decks'
 
 interface GameStore {
   activeScene: GameScene
