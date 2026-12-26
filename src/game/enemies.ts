@@ -13,6 +13,17 @@ export const ENEMIES: EnemyDefinition[] = [
     ],
   },
   {
+    id: 'cinder-scout',
+    name: 'Cinder Scout',
+    description: 'A quick-footed emberling that strikes from the edges of the path.',
+    maxHealth: 14,
+    intents: [
+      { type: 'attack', damage: 3 },
+      { type: 'attack', damage: 4 },
+      { type: 'guard', block: 2 },
+    ],
+  },
+  {
     id: 'rimebound-sentinel',
     name: 'Rimebound Sentinel',
     description: 'An old guardian whose blows arrive with the weight of winter.',

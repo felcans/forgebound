@@ -17,6 +17,11 @@ npm run lint
 npm run build
 ```
 
+## GitHub Pages
+
+Set the repository's Pages source to **GitHub Actions**. Pushes to `main` then
+build and deploy the site at `https://felcans.github.io/forgebound/`.
+
 ## Architecture
 
 - `src/game/cardbase.ts` and `src/game/affix.ts` keep the 56 card bases and 100 affixes modular; `src/game/catalog.ts` holds crafting operations and starter state.

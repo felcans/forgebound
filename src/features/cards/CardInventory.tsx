@@ -1,11 +1,18 @@
 import { useEffect, useMemo } from 'react'
 import { AFFIXES } from '../../game/affix'
 import { CARD_BASES } from '../../game/cardbase'
-import type { CardInstance } from '../../game/types'
+import type { CardInstance, Rarity } from '../../game/types'
 import { useGameStore } from '../../stores/gameStore'
 import CardSearch from './CardSearch'
 
-const rarityOrder = { unique: 0, rare: 1, magic: 2, normal: 3 }
+const rarityOrder: Record<Rarity, number> = {
+  mythic: 0,
+  legendary: 1,
+  unique: 1,
+  rare: 2,
+  magic: 3,
+  normal: 4,
+}
 const affixNameById = new Map(AFFIXES.map((affix) => [affix.id, affix.name]))
 
 interface CardInventoryProps {

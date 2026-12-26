@@ -1,7 +1,7 @@
 import { createCombatState } from './combat'
 import { getEnemyDefinition } from './enemies'
 import { getMapDefinition } from './maps'
-import type { CardInstance, CombatState, MapRunState, RandomSource } from './types'
+import type { CardInstance, CombatState, EncounterEnemyEntry, MapRunState, RandomSource } from './types'
 
 const STARTING_HEALTH = 40
 const STARTING_ENERGY = 3
@@ -16,10 +16,11 @@ export function startMapRun(
   if (map.encounters.length === 0) throw new Error(`Map "${map.name}" has no encounters.`)
   if (deck.length === 0) throw new Error('A map run requires at least one card in the deck.')
 
+  const encounter = map.encounters[0]
   return {
     mapId,
     encounterIndex: 0,
-    combat: createEncounterCombat(deck, map.encounters[0].enemyId, random),
+    combat: createEncounterCombat(deck, encounter.enemies, random),
     status: 'active',
   }
 }
@@ -46,7 +47,7 @@ export function advanceMapRun(
     encounterIndex: nextEncounterIndex,
     combat: createEncounterCombat(
       deck,
-      nextEncounter.enemyId,
+      nextEncounter.enemies,
       random,
       run.combat.playerHealth,
       run.combat.maxPlayerHealth,
@@ -65,13 +66,16 @@ export function updateMapRunCombat(run: MapRunState, combat: CombatState): MapRu
 
 function createEncounterCombat(
   deck: CardInstance[],
-  enemyId: string,
+  enemyEntries: EncounterEnemyEntry[],
   random: RandomSource,
   playerHealth = STARTING_HEALTH,
   maxPlayerHealth = STARTING_HEALTH,
 ): CombatState {
   return createCombatState(shuffle(deck, random), {
-    enemy: getEnemyDefinition(enemyId),
+    enemies: enemyEntries.map((entry) => ({
+      ...entry,
+      definition: getEnemyDefinition(entry.enemyId),
+    })),
     playerHealth,
     maxPlayerHealth,
     energy: STARTING_ENERGY,

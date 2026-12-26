@@ -8,6 +8,7 @@ import {
   describeCardBaseAffix,
   describeUtilityAffix,
   endTurn,
+  getLegalTargetEnemyIds,
   getModifiedCardStats,
   playCard,
 } from './combat'
@@ -38,6 +39,16 @@ describe('affix catalog', () => {
 })
 
 describe('combat card effects', () => {
+  it('rejects opening hands above the ten-card maximum', () => {
+    expect(() => createCombatState([], { openingHandSize: 11 }))
+      .toThrow('Opening hand size must be an integer from 0 to 10')
+  })
+
+  it('rejects an empty encounter roster', () => {
+    expect(() => createCombatState([], { enemies: [] }))
+      .toThrow('A combat encounter requires at least one enemy')
+  })
+
   it('totals base damage and block with prefix and suffix modifiers', () => {
     const base = { ...CARD_BASES.find((candidate) => candidate.id === 'ember-strike')!, damage: 5, block: 0 }
 
@@ -105,7 +116,7 @@ describe('combat card effects', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.damageDealt).toBe(7)
-    expect(result.state.enemyHealth).toBe(0)
+    expect(result.state.enemies[0].health).toBe(0)
     expect(result.state.hand.map((drawn) => drawn.id)).toEqual(['card-rimeguard'])
     expect(result.state.playerBlock).toBe(3)
     expect(result.state.energy).toBe(2)
@@ -171,6 +182,137 @@ describe('combat card effects', () => {
     expect(state).toEqual(before)
   })
 
+  it('requires and validates a specific living target for single-enemy cards', () => {
+    const card = createTestCard('ember-strike')
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+    const before = structuredClone(state)
+
+    expect(getLegalTargetEnemyIds(state, card)).toEqual(['west', 'east'])
+    expect(playCard(state, card.id)).toMatchObject({
+      ok: false,
+      error: { code: 'TARGET_REQUIRED' },
+    })
+    expect(playCard(state, card.id, 'missing-target')).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TARGET' },
+    })
+    expect(state).toEqual(before)
+
+    const targetDefeated = {
+      ...state,
+      enemies: state.enemies.map((enemy) => (
+        enemy.instanceId === 'west' ? { ...enemy, health: 0 } : enemy
+      )),
+    }
+    expect(playCard(targetDefeated, card.id, 'west')).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TARGET' },
+    })
+
+    const played = playCard(state, card.id, 'east')
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemies.map(({ instanceId, health }) => [instanceId, health]))
+      .toEqual([['west', 20], ['east', 13]])
+  })
+
+  it('resolves explicit all-enemy cards against every living enemy', () => {
+    const card = createTestCard('ashfall-canticle')
+    const state = createCombatState([card], {
+      enemies: [
+        createRosterEnemy('west', 0),
+        createRosterEnemy('center', 1),
+        createRosterEnemy('fallen', 2),
+      ],
+      openingHandSize: 1,
+    })
+    state.enemies[2].health = 0
+
+    const played = playCard(state, card.id)
+
+    expect(playCard(state, card.id, 'west')).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TARGET' },
+    })
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemies.map(({ health, ailments }) => [health, ailments.burn]))
+      .toEqual([[15, 2], [15, 2], [0, 0]])
+    expect(played.state.energy).toBe(state.energy - 1)
+  })
+
+  it('completes combat only after every enemy is defeated by an area effect', () => {
+    const card = createTestCard('ashfall-canticle')
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+    state.enemies.forEach((enemy) => { enemy.health = 4 })
+
+    const played = playCard(state, card.id)
+
+    expect(played).toMatchObject({ ok: true, state: { phase: 'victory' } })
+    if (played.ok) expect(played.state.enemies.map((enemy) => enemy.health)).toEqual([0, 0])
+  })
+
+  it('applies self and untargeted cards without offering enemy targets', () => {
+    const defense = createTestCard('frost-wall')
+    const state = createCombatState([defense], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+
+    expect(getLegalTargetEnemyIds(state, defense)).toEqual([])
+    const played = playCard(state, defense.id)
+    expect(played.ok).toBe(true)
+    if (played.ok) {
+      expect(played.state.playerBlock).toBe(6)
+      expect(played.state.enemies.map((enemy) => enemy.health)).toEqual([20, 20])
+    }
+
+    const utility = createTestCard('iron-focus')
+    const utilityState = createCombatState([utility], {
+      enemies: [createRosterEnemy('west', 0)],
+      openingHandSize: 1,
+    })
+    expect(playCard(utilityState, utility.id)).toMatchObject({ ok: true })
+  })
+
+  it('limits a draw effect to the ten-card hand maximum', () => {
+    const card = createTestCard('iron-focus')
+    card.affixes = [{
+      definitionId: 'test-draw-ten',
+      name: 'Deep draw',
+      type: 'prefix',
+      stat: 'utility',
+      value: 10,
+      effect: 'draw',
+    }]
+    const deck = Array.from({ length: 12 }, (_, index) => ({
+      ...createTestCard('iron-focus'),
+      id: `test-hand-card-${index}`,
+    }))
+    deck[0] = card
+    const state = createCombatState(deck, {
+      enemy: {
+        id: 'test-hand-enemy',
+        name: 'Test Hand Enemy',
+        description: 'A test target.',
+        maxHealth: 20,
+        intents: [{ type: 'attack', damage: 0 }],
+      },
+      openingHandSize: 5,
+    })
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) expect(played.state.hand).toHaveLength(10)
+  })
+
   it('resolves enemy intent, reshuffles the discard pile, and ticks fire burn', () => {
     const starter = createStarterState()
     const fireCard = starter.cards.find((card) => card.baseId === 'ember-strike')!
@@ -190,15 +332,16 @@ describe('combat card effects', () => {
       maxPlayerHealth: 20,
       openingHandSize: 1,
     })
+
     const played = playCard(state, fireCard.id)
 
     expect(played.ok).toBe(true)
     if (!played.ok) return
-    expect(played.state.enemyAilments.burn).toBe(2)
+    expect(played.state.enemies[0].ailments.burn).toBe(2)
 
-    const nextTurn = endTurn(played.state, enemy, () => 0.5)
-    expect(nextTurn.enemyHealth).toBe(21)
-    expect(nextTurn.enemyAilments.burn).toBe(1)
+    const nextTurn = endTurn(played.state, () => 0.5)
+    expect(nextTurn.enemies[0].health).toBe(21)
+    expect(nextTurn.enemies[0].ailments.burn).toBe(1)
     expect(nextTurn.playerHealth).toBe(15)
     expect(nextTurn.turnNumber).toBe(2)
     expect(nextTurn.energy).toBe(3)
@@ -222,11 +365,11 @@ describe('combat card effects', () => {
 
     expect(played.ok).toBe(true)
     if (!played.ok) return
-    expect(played.state.enemyAilments.freeze).toBe(1)
+    expect(played.state.enemies[0].ailments.freeze).toBe(1)
 
-    const nextTurn = endTurn(played.state, enemy, () => 0.5)
+    const nextTurn = endTurn(played.state, () => 0.5)
     expect(nextTurn.playerHealth).toBe(30)
-    expect(nextTurn.enemyAilments.freeze).toBe(0)
+    expect(nextTurn.enemies[0].ailments.freeze).toBe(0)
     expect(nextTurn.phase).toBe('player-turn')
     expect(nextTurn.combatLog).toContain('Test Freezable is frozen and loses its turn.')
   })
@@ -248,10 +391,10 @@ describe('combat card effects', () => {
 
     expect(played.ok).toBe(true)
     if (!played.ok) return
-    expect(played.state.enemyAilments.bleed).toBe(2)
-    const nextTurn = endTurn(played.state, enemy, () => 0.5)
-    expect(nextTurn.enemyHealth).toBe(30 - physicalBase.damage - 2)
-    expect(nextTurn.enemyAilments.bleed).toBe(1)
+    expect(played.state.enemies[0].ailments.bleed).toBe(2)
+    const nextTurn = endTurn(played.state, () => 0.5)
+    expect(nextTurn.enemies[0].health).toBe(30 - physicalBase.damage - 2)
+    expect(nextTurn.enemies[0].ailments.bleed).toBe(1)
   })
 
   it('uses player block against attacks and enemy block against card damage', () => {
@@ -278,8 +421,8 @@ describe('combat card effects', () => {
     expect(defended.ok).toBe(true)
     if (!defended.ok) return
 
-    const guardedTurn = endTurn(defended.state, enemy, () => 0.5)
-    expect(guardedTurn.enemyBlock).toBe(4)
+    const guardedTurn = endTurn(defended.state, () => 0.5)
+    expect(guardedTurn.enemies[0].block).toBe(4)
     expect(guardedTurn.playerHealth).toBe(30)
     expect(guardedTurn.playerBlock).toBe(0)
 
@@ -287,11 +430,26 @@ describe('combat card effects', () => {
     expect(attack.ok).toBe(true)
     if (!attack.ok) return
     expect(attack.damageDealt).toBe(3)
-    expect(attack.state.enemyBlock).toBe(0)
+    expect(attack.state.enemies[0].block).toBe(0)
 
-    const nextTurn = endTurn(attack.state, enemy, () => 0.5)
+    const nextTurn = endTurn(attack.state, () => 0.5)
     expect(nextTurn.playerHealth).toBe(22)
-    expect(nextTurn.enemyHealth).toBe(25)
+    expect(nextTurn.enemies[0].health).toBe(25)
+  })
+
+  it('resolves intents for each living enemy and skips defeated enemies', () => {
+    const state = createCombatState([], {
+      enemies: [createRosterEnemy('fallen', 0), createRosterEnemy('survivor', 1)],
+      openingHandSize: 0,
+    })
+    state.enemies[0].health = 0
+
+    const nextTurn = endTurn(state, () => 0.5)
+
+    expect(nextTurn.playerHealth).toBe(29)
+    expect(nextTurn.combatLog).toContain('Test Roster Enemy deals 1 damage.')
+    expect(nextTurn.enemies[0].health).toBe(0)
+    expect(nextTurn.phase).toBe('player-turn')
   })
 
   it('describes utility affixes as card-game effects', () => {
@@ -307,3 +465,20 @@ describe('combat card effects', () => {
       .toBe('If you have 2 or fewer cards in hand, draw 1 card.')
   })
 })
+
+function createRosterEnemy(instanceId: string, slot: number) {
+  const definition = {
+    id: 'test-roster-enemy',
+    name: 'Test Roster Enemy',
+    description: 'A distinct test target.',
+    maxHealth: 20,
+    intents: [{ type: 'attack' as const, damage: 1 }],
+  }
+  return {
+    instanceId,
+    enemyId: definition.id,
+    size: 'small' as const,
+    position: { slot },
+    definition,
+  }
+}

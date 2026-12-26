@@ -84,7 +84,7 @@ function isGameState(value: unknown): value is GameState {
     && typeof card.id === 'string'
     && typeof card.baseId === 'string'
     && typeof card.name === 'string'
-    && ['normal', 'magic', 'rare', 'unique'].includes(card.rarity)
+    && ['normal', 'magic', 'rare', 'unique', 'legendary', 'mythic'].includes(card.rarity)
     && Number.isInteger(card.itemLevel)
     && Array.isArray(card.affixes)
   ))

@@ -97,6 +97,11 @@ function MapSelectionScreen({ onReturnToTitle, onManageDecks, onStartMap }: MapS
                   <span>
                     <span className="route-node-type">{encounter.type}</span>
                     <span className="route-node-name">{encounter.name}</span>
+                    <span className="route-node-composition">
+                      {encounter.enemies.length} {encounter.enemies.length === 1 ? 'enemy' : 'enemies'}
+                      {' · '}{encounter.enemies.filter((enemy) => enemy.size === 'large').length} large
+                      {' · '}{encounter.enemies.filter((enemy) => enemy.size === 'small').length} small
+                    </span>
                   </span>
                 </li>
               ))}

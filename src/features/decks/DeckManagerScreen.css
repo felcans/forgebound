@@ -629,6 +629,10 @@
   color: #cbb987;
 }
 
+.deck-slot-preview {
+  padding: 30px 10px;
+}
+
 .deck-slot-preview .large-card {
   width: 100%;
   max-width: 248px;

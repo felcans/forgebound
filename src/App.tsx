@@ -6,7 +6,6 @@ import DeckManagerScreen from './features/decks/DeckManagerScreen'
 import MapSelectionScreen from './features/maps/MapSelectionScreen'
 import { advanceMapRun, startMapRun, updateMapRunCombat } from './game/mapRun'
 import { endTurn, playCard } from './game/combat'
-import { getEnemyDefinition } from './game/enemies'
 import type { CardInstance, MapDefinition, MapRunState } from './game/types'
 import { GameCanvas } from './scene/GameCanvas'
 import { useGameStore } from './stores/gameStore'
@@ -43,9 +42,9 @@ function App() {
     setScene('combat')
   }
 
-  function playCombatCard(cardId: string) {
+  function playCombatCard(cardId: string, targetEnemyInstanceId: string | null) {
     if (!activeRun || activeRun.status !== 'active') return
-    const result = playCard(activeRun.combat, cardId)
+    const result = playCard(activeRun.combat, cardId, targetEnemyInstanceId)
     if (!result.ok) {
       setCombatNotice(result.error.message)
       return
@@ -56,7 +55,7 @@ function App() {
 
   function finishPlayerTurn() {
     if (!activeRun || activeRun.status !== 'active') return
-    const combat = endTurn(activeRun.combat, getEnemyDefinition(activeRun.combat.enemyId))
+    const combat = endTurn(activeRun.combat)
     setCombatNotice('')
     setActiveRun(updateMapRunCombat(activeRun, combat))
   }

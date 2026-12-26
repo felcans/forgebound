@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { CARD_BASES } from '../../game/cardbase'
 import {
   describeEnemyIntent,
+  getCardTargeting,
+  getLegalTargetEnemyIds,
   getModifiedCardStats,
 } from '../../game/combat'
-import { getEnemyDefinition } from '../../game/enemies'
+import { resolveEnemyFormation } from '../../game/formation'
 import { getMapDefinition } from '../../game/maps'
 import { CardDisplay } from '../cards/CardDisplay'
-import type { CardInstance, MapRunState } from '../../game/types'
+import type { CardInstance, CardTargeting, CombatEnemyState, MapRunState } from '../../game/types'
 import './CombatScreen.css'
 
 interface CombatScreenProps {
   run: MapRunState
   actionNotice: string
-  onPlayCard: (cardId: string) => void
+  onPlayCard: (cardId: string, targetEnemyInstanceId: string | null) => void
   onEndTurn: () => void
   onAdvance: () => void
   onReturnToMaps: () => void
@@ -29,12 +32,39 @@ function CombatScreen({
 }: CombatScreenProps) {
   const map = getMapDefinition(run.mapId)
   const encounter = map.encounters[run.encounterIndex]
-  const enemy = getEnemyDefinition(run.combat.enemyId)
   const combat = run.combat
-  const healthPercent = Math.max(0, (combat.enemyHealth / combat.enemyMaxHealth) * 100)
   const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active'
   const [isCombatLogOpen, setIsCombatLogOpen] = useState(false)
+  const [interactionState, setInteraction] = useState<CardInteractionState>({ status: 'idle' })
+  const combatScreenRef = useRef<HTMLElement>(null)
+  const cardElementRefs = useRef(new Map<string, HTMLDivElement>())
   const combatLogRef = useRef<HTMLOListElement>(null)
+  const stateCardId = interactionState.status === 'idle' ? null : interactionState.cardId
+  const selectedCard = combat.hand.find((card) => card.id === stateCardId) ?? null
+  const interaction = stateCardId && !selectedCard ? { status: 'idle' as const } : interactionState
+  const selectedCardId = interaction.status === 'idle' ? null : interaction.cardId
+  const selectedBase = selectedCard
+    ? CARD_BASES.find((candidate) => candidate.id === selectedCard.baseId) ?? null
+    : null
+  const selectedTargeting = selectedCard && selectedBase
+    ? getCardTargeting(selectedBase, selectedCard)
+    : null
+  const legalTargetIds = selectedCard ? getLegalTargetEnemyIds(combat, selectedCard) : []
+  const formation = resolveEnemyFormation(combat.enemies)
+  const formationPositions = new Map(formation.map((position) => [position.instanceId, position]))
+  const orderedEnemies = [...combat.enemies].sort((left, right) => left.position.slot - right.position.slot)
+  const isAiming = interaction.status === 'aiming'
+  const isValidAimTarget = interaction.status === 'aiming'
+    && (selectedTargeting === 'self'
+      ? interaction.isPointerOverBattlefield
+      : legalTargetIds.includes(interaction.hoveredTargetId ?? ''))
+
+  useEffect(() => {
+    if (!isAiming) return
+    const cancelAim = () => setInteraction({ status: 'idle' })
+    window.addEventListener('blur', cancelAim)
+    return () => window.removeEventListener('blur', cancelAim)
+  }, [isAiming])
 
   useEffect(() => {
     if (isCombatLogOpen && combatLogRef.current) {
@@ -42,8 +72,137 @@ function CombatScreen({
     }
   }, [combat.combatLog, isCombatLogOpen])
 
+  function canPlayCard(card: CardInstance): boolean {
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+    return Boolean(
+      isPlayerTurn
+      && base
+      && Math.max(0, getModifiedCardStats(base, card).cost - combat.nextCardCostReduction) <= combat.energy,
+    )
+  }
+
+  function playSelectedCard(card: CardInstance, targetId: string | null) {
+    onPlayCard(card.id, targetId)
+    setInteraction({ status: 'idle' })
+  }
+
+  function selectOrPlayCard(card: CardInstance) {
+    if (!canPlayCard(card)) return
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+    if (!base) return
+    const targeting = getCardTargeting(base, card)
+    if (targeting === 'single-enemy' || targeting === 'self') {
+      setInteraction({ status: 'selected', cardId: card.id })
+      return
+    }
+    playSelectedCard(card, null)
+  }
+
+  function beginCardAim(event: ReactPointerEvent<HTMLDivElement>, card: CardInstance) {
+    if ((event.button !== 0 && event.pointerType !== 'touch') || !canPlayCard(card)) return
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+    if (!base) return
+    const targeting = getCardTargeting(base, card)
+    if (targeting !== 'single-enemy' && targeting !== 'self') return
+    const cardElement = cardElementRefs.current.get(card.id)
+    const screenRect = combatScreenRef.current?.getBoundingClientRect()
+    if (!cardElement || !screenRect) return
+
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const cardRect = cardElement.getBoundingClientRect()
+    const origin = {
+      x: cardRect.left + cardRect.width / 2 - screenRect.left,
+      y: cardRect.top - screenRect.top,
+    }
+    setInteraction({
+      status: 'aiming',
+      cardId: card.id,
+      origin,
+      pointer: { x: origin.x, y: origin.y },
+      hoveredTargetId: null,
+      isPointerOverBattlefield: false,
+    })
+  }
+
+  function getEnemyUnderPointer(clientX: number, clientY: number): string | null {
+    return document.elementFromPoint(clientX, clientY)
+      ?.closest<HTMLElement>('[data-enemy-target]')
+      ?.dataset.enemyTarget ?? null
+  }
+
+  function isBattlefieldUnderPointer(clientX: number, clientY: number): boolean {
+    return Boolean(document.elementFromPoint(clientX, clientY)?.closest('.battlefield'))
+  }
+
+  function moveAimPointer(event: ReactPointerEvent<HTMLElement>) {
+    if (interaction.status !== 'aiming') return
+    const screenRect = combatScreenRef.current?.getBoundingClientRect()
+    if (!screenRect) return
+    setInteraction({
+      ...interaction,
+      pointer: { x: event.clientX - screenRect.left, y: event.clientY - screenRect.top },
+      hoveredTargetId: getEnemyUnderPointer(event.clientX, event.clientY),
+      isPointerOverBattlefield: isBattlefieldUnderPointer(event.clientX, event.clientY),
+    })
+  }
+
+  function finishAim(event: ReactPointerEvent<HTMLElement>) {
+    if (interaction.status !== 'aiming') return
+    const card = combat.hand.find((candidate) => candidate.id === interaction.cardId)
+    if (
+      card
+      && cardTargeting(card) === 'self'
+      && isBattlefieldUnderPointer(event.clientX, event.clientY)
+    ) {
+      playSelectedCard(card, null)
+      return
+    }
+
+    const targetId = getEnemyUnderPointer(event.clientX, event.clientY)
+    if (card && targetId && legalTargetIds.includes(targetId)) {
+      playSelectedCard(card, targetId)
+      return
+    }
+    const releasedCardId = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-card-instance-id]')
+      ?.dataset.cardInstanceId
+    if (card && releasedCardId === interaction.cardId) {
+      setInteraction({ status: 'selected', cardId: card.id })
+      return
+    }
+    setInteraction({ status: 'idle' })
+  }
+
+  function clickEnemy(instanceId: string) {
+    if (interaction.status !== 'selected' || !legalTargetIds.includes(instanceId)) return
+    const card = combat.hand.find((candidate) => candidate.id === interaction.cardId)
+    if (card) playSelectedCard(card, instanceId)
+  }
+
+  function clickBattlefield() {
+    if (interaction.status !== 'selected' || selectedTargeting !== 'self') return
+    const card = combat.hand.find((candidate) => candidate.id === interaction.cardId)
+    if (card) playSelectedCard(card, null)
+  }
+
+  function cardTargeting(card: CardInstance): CardTargeting | null {
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+    return base ? getCardTargeting(base, card) : null
+  }
+
   return (
-    <main className="combat-screen">
+    <main
+      className="combat-screen"
+      ref={combatScreenRef}
+      onPointerMove={moveAimPointer}
+      onPointerUp={finishAim}
+      onPointerCancel={() => setInteraction({ status: 'idle' })}
+      onDragStart={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setInteraction({ status: 'idle' })
+      }}
+    >
       <header className="combat-header">
         <button className="wordmark" onClick={onReturnToMaps} aria-label="Leave map and return to maps">
           <span className="brand-mark"><span>F</span></span>
@@ -70,12 +229,22 @@ function CombatScreen({
         })}
       </nav>
 
+      {isAiming && interaction.status === 'aiming' && (
+        <svg className="combat-aim-line" aria-hidden="true">
+          <path
+            d={`M ${interaction.origin.x} ${interaction.origin.y} Q ${(interaction.origin.x + interaction.pointer.x) / 2} ${(interaction.origin.y + interaction.pointer.y) / 2 - 24} ${interaction.pointer.x} ${interaction.pointer.y}`}
+            className={isValidAimTarget ? 'is-valid' : 'is-invalid'}
+          />
+          <circle cx={interaction.pointer.x} cy={interaction.pointer.y} r="5" />
+        </svg>
+      )}
+
       {run.status === 'complete' ? (
         <section className="combat-result" aria-live="polite">
           <span className="result-sigil" aria-hidden="true">✦</span>
           <p className="section-kicker">MAP COMPLETE</p>
           <h1>The march is quiet.</h1>
-          <p>You defeated the Warden and crossed {map.name}.</p>
+          <p>You defeated every foe and crossed {map.name}.</p>
           <button type="button" className="combat-primary-button" onClick={onReturnToMaps}>
             Return to maps <span aria-hidden="true">↗</span>
           </button>
@@ -94,7 +263,7 @@ function CombatScreen({
         <section className="combat-result" aria-live="polite">
           <span className="result-sigil" aria-hidden="true">✦</span>
           <p className="section-kicker">{encounter.type === 'boss' ? 'BOSS DEFEATED' : 'ENCOUNTER CLEARED'}</p>
-          <h1>{enemy.name} has fallen.</h1>
+          <h1>The enemy formation has fallen.</h1>
           <p>
             {run.encounterIndex + 1 < map.encounters.length
               ? 'The path continues. Your remaining health carries into the next fight.'
@@ -107,36 +276,34 @@ function CombatScreen({
         </section>
       ) : (
         <>
-          <section className="battlefield" aria-label="Current encounter">
+          <section
+            className={`battlefield ${combat.enemies.length > 3 ? 'has-dense-formation' : ''}`}
+            aria-label={`Current encounter: ${combat.enemies.filter((enemyState) => enemyState.health > 0).length} enemies remain`}
+            onClick={clickBattlefield}
+          >
             <div className="battlefield-atmosphere" aria-hidden="true" />
-            <article className="enemy-panel">
-              <p className="enemy-kind">{encounter.type} · {map.environment}</p>
-              <div className="enemy-emblem" aria-hidden="true"><span>✦</span></div>
-              <h1>{enemy.name}</h1>
-              <p className="enemy-description">{enemy.description}</p>
-              <div className="enemy-health-row">
-                <span>VITALITY</span>
-                <span>{combat.enemyHealth} / {combat.enemyMaxHealth}</span>
-              </div>
-              <div className="health-track" role="progressbar" aria-label={`${enemy.name} health`} aria-valuenow={combat.enemyHealth} aria-valuemin={0} aria-valuemax={combat.enemyMaxHealth}>
-                <span style={{ width: `${healthPercent}%` }} />
-              </div>
-              {combat.enemyBlock > 0 && <p className="enemy-block">{combat.enemyBlock} enemy block</p>}
-              <div className="enemy-intent">
-                <span className="intent-symbol" aria-hidden="true">
-                  {combat.enemyIntent.type === 'guard' ? '⬡' : combat.enemyIntent.type === 'heavy-attack' ? '✹' : '⚔'}
-                </span>
-                <span>
-                  <span className="intent-label">INTENT</span>
-                  <span className="intent-text">{describeEnemyIntent(combat.enemyIntent)}</span>
-                </span>
-              </div>
-              <div className="ailment-list" aria-label="Enemy ailments">
-                {combat.enemyAilments.burn > 0 && <span className="ailment ailment-burn">Burn {combat.enemyAilments.burn}</span>}
-                {combat.enemyAilments.bleed > 0 && <span className="ailment ailment-bleed">Bleed {combat.enemyAilments.bleed}</span>}
-                {combat.enemyAilments.freeze > 0 && <span className="ailment ailment-freeze">Frozen</span>}
-              </div>
-            </article>
+            <p className="battlefield-heading">{encounter.type} · {map.environment}</p>
+            {selectedCard && (selectedTargeting === 'single-enemy' || selectedTargeting === 'self') && (
+              <p className="targeting-prompt" role="status">
+                {selectedTargeting === 'self'
+                  ? isAiming ? 'Release anywhere on the battlefield to play' : 'Click the battlefield, or drag this card onto it'
+                  : isAiming ? 'Release over a living enemy to confirm' : 'Choose an enemy, or drag this card to a target'}
+              </p>
+            )}
+            <div className={`enemy-formation ${combat.enemies.length > 3 ? 'is-dense' : ''}`}>
+              {orderedEnemies.map((enemyState) => (
+                <EnemyTarget
+                  key={enemyState.instanceId}
+                  enemy={enemyState}
+                  position={formationPositions.get(enemyState.instanceId)}
+                  isTargetable={legalTargetIds.includes(enemyState.instanceId)}
+                  isHighlighted={selectedCard !== null && selectedTargeting === 'single-enemy'}
+                  isHovered={interaction.status === 'aiming' && interaction.hoveredTargetId === enemyState.instanceId}
+                  isBattlefieldPlayArea={selectedCard !== null && selectedTargeting === 'self'}
+                  onSelect={() => clickEnemy(enemyState.instanceId)}
+                />
+              ))}
+            </div>
           </section>
 
           <section className="combat-status-bar" aria-label="Player combat status">
@@ -169,18 +336,30 @@ function CombatScreen({
               </div>
               {actionNotice && <p className="combat-action-notice" role="alert">{actionNotice}</p>}
               {combat.hand.length > 0 ? (
-                <div className="combat-hand">
+                <div className="combat-hand" data-card-count={combat.hand.length}>
                   {combat.hand.map((card) => {
                     const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
                     if (!base) return null
                     const isDisabled = !isPlayerTurn || Math.max(0, cardCost(card) - combat.nextCardCostReduction) > combat.energy
+                    const targeting = cardTargeting(card)
+                    const isSelected = selectedCardId === card.id
                     return (
-                      <div key={card.id} className={`combat-card-wrapper ${isDisabled ? 'is-disabled' : ''}`}>
+                      <div
+                        key={card.id}
+                        ref={(element) => {
+                          if (element) cardElementRefs.current.set(card.id, element)
+                          else cardElementRefs.current.delete(card.id)
+                        }}
+                        className={`combat-card-wrapper ${isDisabled ? 'is-disabled' : ''} ${isSelected ? 'is-selected' : ''}`}
+                        data-card-instance-id={card.id}
+                        onPointerDown={(event) => beginCardAim(event, card)}
+                      >
+                        {targeting === 'all-enemies' && <span className="combat-card-target-label">ALL FOES</span>}
                         <CardDisplay
                           card={card}
                           base={base}
-                          isSelected={false}
-                          onSelect={!isDisabled ? () => onPlayCard(card.id) : undefined}
+                          isSelected={isSelected}
+                          onSelect={!isDisabled ? () => selectOrPlayCard(card) : undefined}
                         />
                       </div>
                     )
@@ -220,13 +399,13 @@ function CombatScreen({
               </header>
               <ol className="combat-log-messages" aria-live="polite" ref={combatLogRef}>
                 {combat.combatLog.map((entry, index) => {
-                  const isEnemyMessage = entry.startsWith(`${enemy.name} `)
+                  const speaker = combat.enemies.find((enemyState) => entry.startsWith(`${enemyState.name} `))?.name
                   return (
                     <li
-                      className={`combat-log-message ${isEnemyMessage ? 'is-enemy' : 'is-player'} ${index === combat.combatLog.length - 1 ? 'is-latest' : ''}`}
+                      className={`combat-log-message ${speaker ? 'is-enemy' : 'is-player'} ${index === combat.combatLog.length - 1 ? 'is-latest' : ''}`}
                       key={`${entry}-${index}`}
                     >
-                      <span className="combat-log-speaker">{isEnemyMessage ? enemy.name : 'You'}</span>
+                      <span className="combat-log-speaker">{speaker ?? 'You'}</span>
                       <span>{entry}</span>
                     </li>
                   )
@@ -238,6 +417,93 @@ function CombatScreen({
         </>
       )}
     </main>
+  )
+}
+
+type CardInteractionState =
+  | { status: 'idle' }
+  | { status: 'selected'; cardId: string }
+  | {
+      status: 'aiming'
+      cardId: string
+      origin: { x: number; y: number }
+      pointer: { x: number; y: number }
+      hoveredTargetId: string | null
+      isPointerOverBattlefield: boolean
+    }
+
+interface EnemyTargetProps {
+  enemy: CombatEnemyState
+  position: { leftPercent: number; topPercent: number } | undefined
+  isTargetable: boolean
+  isHighlighted: boolean
+  isHovered: boolean
+  isBattlefieldPlayArea: boolean
+  onSelect: () => void
+}
+
+function EnemyTarget({
+  enemy,
+  position,
+  isTargetable,
+  isHighlighted,
+  isHovered,
+  isBattlefieldPlayArea,
+  onSelect,
+}: EnemyTargetProps) {
+  const isDefeated = enemy.health === 0
+  const healthPercent = Math.max(0, (enemy.health / enemy.maxHealth) * 100)
+  const classes = [
+    'enemy-panel',
+    `enemy-size-${enemy.size}`,
+    enemy.position.lane === 'back' ? 'enemy-lane-back' : 'enemy-lane-front',
+    isTargetable && isHighlighted ? 'is-valid-target' : '',
+    isHovered && isTargetable ? 'is-hovered-target' : '',
+    isHovered && !isTargetable ? 'is-invalid-target' : '',
+    isDefeated ? 'is-defeated' : '',
+  ].filter(Boolean).join(' ')
+
+  return (
+    <button
+      type="button"
+      className={classes}
+      style={position ? { left: `${position.leftPercent}%`, top: `${position.topPercent}%` } : undefined}
+      data-enemy-target={enemy.instanceId}
+      aria-label={`${enemy.name}, position ${enemy.position.slot + 1}, ${isDefeated ? 'defeated' : `health ${enemy.health} of ${enemy.maxHealth}`}, intent ${describeEnemyIntent(enemy.intent)}${isTargetable ? ', valid target' : isBattlefieldPlayArea ? ', battlefield play area' : ''}`}
+      aria-disabled={(!isTargetable && !isBattlefieldPlayArea) || (isDefeated && !isBattlefieldPlayArea)}
+      aria-pressed={isHovered && isTargetable}
+      onClick={onSelect}
+    >
+      <span className="enemy-kind">{enemy.size} · {enemy.position.lane ?? 'front'}</span>
+      <span className="enemy-emblem" aria-hidden="true"><span>{isDefeated ? '✧' : '✦'}</span></span>
+      <span className="enemy-name">{enemy.name}</span>
+      <span className="enemy-description">{enemy.description}</span>
+      <span className="enemy-health-row">
+        <span>VITALITY</span>
+        <span>{enemy.health} / {enemy.maxHealth}</span>
+      </span>
+      <span className="health-track" role="progressbar" aria-label={`${enemy.name} health`} aria-valuenow={enemy.health} aria-valuemin={0} aria-valuemax={enemy.maxHealth}>
+        <span style={{ width: `${healthPercent}%` }} />
+      </span>
+      {enemy.block > 0 && <span className="enemy-block">{enemy.block} enemy block</span>}
+      {!isDefeated && (
+        <span className="enemy-intent">
+          <span className="intent-symbol" aria-hidden="true">
+            {enemy.intent.type === 'guard' ? '⬡' : enemy.intent.type === 'heavy-attack' ? '✹' : '⚔'}
+          </span>
+          <span>
+            <span className="intent-label">INTENT</span>
+            <span className="intent-text">{describeEnemyIntent(enemy.intent)}</span>
+          </span>
+        </span>
+      )}
+      <span className="ailment-list" aria-label={`${enemy.name} ailments`}>
+        {enemy.ailments.burn > 0 && <span className="ailment ailment-burn">Burn {enemy.ailments.burn}</span>}
+        {enemy.ailments.bleed > 0 && <span className="ailment ailment-bleed">Bleed {enemy.ailments.bleed}</span>}
+        {enemy.ailments.freeze > 0 && <span className="ailment ailment-freeze">Frozen</span>}
+      </span>
+      {isDefeated && <span className="enemy-defeated-label">FALLEN</span>}
+    </button>
   )
 }
 

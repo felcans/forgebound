@@ -5,7 +5,10 @@ import type {
   CardBaseAffix,
   CardBaseDefinition,
   CardInstance,
+  CardTargeting,
+  CombatEnemyState,
   CombatState,
+  EncounterEnemyEntry,
   EnemyAilment,
   EnemyDefinition,
   EnemyIntent,
@@ -17,6 +20,7 @@ import type {
 export interface CombatSetup {
   playerHealth?: number
   maxPlayerHealth?: number
+  enemies?: (EncounterEnemyEntry & { definition: EnemyDefinition })[]
   enemy?: EnemyDefinition
   enemyHealth?: number
   energy?: number
@@ -24,7 +28,13 @@ export interface CombatSetup {
 }
 
 export interface PlayCardError {
-  code: 'CARD_NOT_IN_HAND' | 'INSUFFICIENT_ENERGY' | 'UNKNOWN_CARD_BASE' | 'ENCOUNTER_COMPLETE'
+  code:
+    | 'CARD_NOT_IN_HAND'
+    | 'INSUFFICIENT_ENERGY'
+    | 'UNKNOWN_CARD_BASE'
+    | 'TARGET_REQUIRED'
+    | 'INVALID_TARGET'
+    | 'ENCOUNTER_COMPLETE'
   message: string
 }
 
@@ -44,6 +54,8 @@ export interface ModifiedCardStats {
   block: number
   cost: number
 }
+
+const MAX_HAND_SIZE = 10
 
 export function getModifiedCardStats(
   base: CardBaseDefinition,
@@ -68,10 +80,39 @@ export function getModifiedCardStats(
   }
 }
 
+export function getCardTargeting(
+  base: CardBaseDefinition,
+  card: Pick<CardInstance, 'affixes'>,
+): CardTargeting {
+  if (base.targeting) return base.targeting
+  const stats = getModifiedCardStats(base, card)
+  const hasDamageUtility = [
+    ...(base.baseAffixes ?? []),
+    ...card.affixes,
+  ].some((affix) => (
+    affix.type === 'utility'
+    && (affix.effect === 'damage' || affix.effect === 'damage-per-card-played')
+  ))
+  if (stats.damage > 0 || hasDamageUtility) return 'single-enemy'
+  if (stats.block > 0) return 'self'
+  return 'none'
+}
+
+export function getLegalTargetEnemyIds(
+  state: CombatState,
+  card: Pick<CardInstance, 'baseId' | 'affixes'>,
+): string[] {
+  const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+  if (!base) return []
+  const targeting = getCardTargeting(base, card)
+  if (targeting !== 'single-enemy' && targeting !== 'all-enemies') return []
+  return state.enemies.filter((enemy) => enemy.health > 0).map((enemy) => enemy.instanceId)
+}
+
 export function createCombatState(deck: CardInstance[], setup: CombatSetup): CombatState {
   const openingHandSize = setup.openingHandSize ?? 5
-  if (!Number.isInteger(openingHandSize) || openingHandSize < 0) {
-    throw new RangeError('Opening hand size must be a non-negative integer.')
+  if (!Number.isInteger(openingHandSize) || openingHandSize < 0 || openingHandSize > MAX_HAND_SIZE) {
+    throw new RangeError(`Opening hand size must be an integer from 0 to ${MAX_HAND_SIZE}.`)
   }
   if (!Number.isInteger(setup.playerHealth ?? 30) || (setup.playerHealth ?? 30) < 1) {
     throw new RangeError('Player health must be a positive integer.')
@@ -89,17 +130,54 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
     throw new RangeError('Energy must be a non-negative integer.')
   }
 
-  const enemy: EnemyDefinition = setup.enemy ?? {
+  const legacyEnemy: EnemyDefinition = setup.enemy ?? {
     id: 'training-enemy',
     name: 'Training Enemy',
     description: 'A practice foe for combat testing.',
     maxHealth: setup.enemyHealth ?? 20,
     intents: [{ type: 'attack', damage: 0 }],
   }
-  if (!Number.isInteger(enemy.maxHealth) || enemy.maxHealth < 1 || enemy.intents.length === 0) {
-    throw new Error(`Enemy "${enemy.id}" must have positive health and at least one intent.`)
+  const enemyEntries = setup.enemies ?? [{
+    instanceId: legacyEnemy.id,
+    enemyId: legacyEnemy.id,
+    size: 'large' as const,
+    position: { slot: 0 },
+    definition: legacyEnemy,
+  }]
+  if (enemyEntries.length === 0) throw new Error('A combat encounter requires at least one enemy.')
+
+  const instanceIds = new Set<string>()
+  const enemies = enemyEntries.map((entry): CombatEnemyState => {
+    const enemy = entry.definition
+    if (!entry.instanceId.trim() || instanceIds.has(entry.instanceId)) {
+      throw new Error(`Combat encounter has a missing or duplicate enemy instance ID "${entry.instanceId}".`)
+    }
+    instanceIds.add(entry.instanceId)
+    if (enemy.id !== entry.enemyId) {
+      throw new Error(`Enemy definition "${enemy.id}" does not match roster entry "${entry.enemyId}".`)
+    }
+    if (!Number.isInteger(enemy.maxHealth) || enemy.maxHealth < 1 || enemy.intents.length === 0) {
+      throw new Error(`Enemy "${enemy.id}" must have positive health and at least one intent.`)
+    }
+
+    return {
+      ...entry,
+      name: enemy.name,
+      description: enemy.description,
+      maxHealth: enemy.maxHealth,
+      health: enemy.maxHealth,
+      block: 0,
+      intents: [...enemy.intents],
+      intent: enemy.intents[0],
+      intentIndex: 0,
+      ailments: { burn: 0, bleed: 0, freeze: 0 },
+    }
+  })
+
+  if (setup.enemyHealth !== undefined && setup.enemies === undefined) {
+    enemies[0].maxHealth = Math.max(enemies[0].maxHealth, setup.enemyHealth)
+    enemies[0].health = setup.enemyHealth
   }
-  const enemyHealth = setup.enemyHealth ?? enemy.maxHealth
   const drawPile = [...deck]
   const hand = drawPile.splice(0, openingHandSize)
   const playerHealth = setup.playerHealth ?? 30
@@ -112,26 +190,22 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
     playerHealth,
     maxPlayerHealth: setup.maxPlayerHealth ?? playerHealth,
     playerBlock: 0,
-    enemyId: enemy.id,
-    enemyName: enemy.name,
-    enemyMaxHealth: Math.max(enemy.maxHealth, enemyHealth),
-    enemyHealth,
-    enemyBlock: 0,
-    enemyIntent: enemy.intents[0],
-    enemyIntentIndex: 0,
-    enemyAilments: { burn: 0, bleed: 0, freeze: 0 },
+    enemies,
     energy: setup.energy ?? 3,
     cardsPlayedThisTurn: 0,
     nextCardCostReduction: 0,
     turnNumber: 1,
     phase: 'player-turn',
-    combatLog: [`${enemy.name} prepares: ${describeEnemyIntent(enemy.intents[0])}.`],
+    combatLog: enemies.map((combatEnemy) => (
+      `${combatEnemy.name} prepares: ${describeEnemyIntent(combatEnemy.intent)}.`
+    )),
   }
 }
 
 export function playCard(
   state: CombatState,
   cardId: string,
+  targetEnemyInstanceId: string | null = null,
   random: RandomSource = Math.random,
 ): PlayCardResult {
   if (state.phase !== 'player-turn') {
@@ -155,13 +229,37 @@ export function playCard(
     return { ok: false, error: { code: 'INSUFFICIENT_ENERGY', message: 'Not enough energy to play that card.' } }
   }
 
+  const targeting = getCardTargeting(base, card)
+  if (targeting === 'all-enemies' && targetEnemyInstanceId !== null) {
+    return { ok: false, error: { code: 'INVALID_TARGET', message: 'This card affects all living enemies.' } }
+  }
+  const livingEnemies = state.enemies.filter((enemy) => enemy.health > 0)
+  let targets: CombatEnemyState[] = []
+  if (targeting === 'single-enemy') {
+    const targetId = targetEnemyInstanceId
+      ?? (livingEnemies.length === 1 ? livingEnemies[0].instanceId : null)
+    if (!targetId) {
+      return { ok: false, error: { code: 'TARGET_REQUIRED', message: 'Choose a living enemy to target.' } }
+    }
+    const target = state.enemies.find((enemy) => enemy.instanceId === targetId)
+    if (!target || target.health === 0) {
+      return { ok: false, error: { code: 'INVALID_TARGET', message: 'That enemy is no longer a valid target.' } }
+    }
+    targets = [target]
+  } else {
+    if (targetEnemyInstanceId !== null) {
+      return { ok: false, error: { code: 'INVALID_TARGET', message: 'This card does not accept an enemy target.' } }
+    }
+    if (targeting === 'all-enemies') targets = livingEnemies
+  }
+
   const nextState: CombatState = {
     ...state,
     drawPile: [...state.drawPile],
     hand: state.hand.filter((_, index) => index !== handIndex),
     discardPile: [...state.discardPile],
     exhaustPile: [...state.exhaustPile],
-    enemyAilments: { ...state.enemyAilments },
+    enemies: state.enemies.map((enemy) => ({ ...enemy, ailments: { ...enemy.ailments } })),
     combatLog: [...state.combatLog],
     playerBlock: state.playerBlock + block,
     energy: state.energy - energySpent,
@@ -169,26 +267,37 @@ export function playCard(
     nextCardCostReduction: 0,
   }
 
-  let damageDealt = dealDamage(nextState, damage)
+  const targetStates = targets.map((target) => (
+    nextState.enemies.find((enemy) => enemy.instanceId === target.instanceId)!
+  ))
+  const targetHealthBefore = targetStates.map((target) => target.health)
+  let damageDealt = targetStates.reduce((total, target) => total + dealDamage(target, damage), 0)
   let elementalMessage: string | null = null
-  if (damage > 0 && nextState.enemyHealth > 0) {
-    if (base.element === 'lightning') damageDealt += dealDamage(nextState, 2)
-    elementalMessage = applyElementalEffect(nextState, base.element)
+  if (damage > 0) {
+    for (const target of targetStates) {
+      if (target.health === 0) continue
+      if (base.element === 'lightning') damageDealt += dealDamage(target, 2)
+      const effectMessage = applyElementalEffect(target, base.element)
+      if (effectMessage) elementalMessage = effectMessage
+    }
   }
 
+  const wasDefeatedByCard = () => targetStates.some((target, index) => (
+    targetHealthBefore[index] > 0 && target.health === 0
+  ))
   for (const affix of getCardBaseAffixes(base)) {
     if (affix.type === 'utility') {
-      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value, random)
+      damageDealt += applyUtilityEffect(nextState, targetStates, affix.effect, affix.value, random, wasDefeatedByCard())
     }
   }
   for (const affix of card.affixes) {
     if (affix.stat === 'utility' && affix.effect) {
-      damageDealt += applyUtilityEffect(nextState, affix.effect, affix.value, random)
+      damageDealt += applyUtilityEffect(nextState, targetStates, affix.effect, affix.value, random, wasDefeatedByCard())
     }
   }
 
   nextState.discardPile.push(card)
-  if (nextState.enemyHealth === 0) nextState.phase = 'victory'
+  if (nextState.enemies.every((enemy) => enemy.health === 0)) nextState.phase = 'victory'
 
   const messages = [`Played ${card.name}.`]
   if (damageDealt > 0) messages.push(`Dealt ${damageDealt} damage.`)
@@ -209,12 +318,9 @@ export function playCard(
 
 export function endTurn(
   state: CombatState,
-  enemy: EnemyDefinition,
   random: RandomSource = Math.random,
 ): CombatState {
   if (state.phase !== 'player-turn') throw new Error('The player turn is not active.')
-  if (enemy.id !== state.enemyId) throw new Error(`Enemy definition "${enemy.id}" does not match this encounter.`)
-  if (enemy.intents.length === 0) throw new Error(`Enemy "${enemy.id}" must have at least one intent.`)
 
   const nextState: CombatState = {
     ...state,
@@ -222,36 +328,43 @@ export function endTurn(
     hand: [],
     discardPile: [...state.discardPile, ...state.hand],
     exhaustPile: [...state.exhaustPile],
-    enemyAilments: { ...state.enemyAilments },
+    enemies: state.enemies.map((enemy) => ({ ...enemy, ailments: { ...enemy.ailments } })),
     combatLog: [...state.combatLog],
   }
 
-  tickAilment(nextState, 'burn')
-  tickAilment(nextState, 'bleed')
-  if (nextState.enemyHealth === 0) {
+  for (const enemy of nextState.enemies) {
+    if (enemy.health === 0) continue
+    tickAilment(nextState, enemy, 'burn')
+    tickAilment(nextState, enemy, 'bleed')
+  }
+  if (nextState.enemies.every((enemy) => enemy.health === 0)) {
     nextState.phase = 'victory'
-    appendCombatLog(nextState, `${enemy.name} falls to its wounds.`)
+    appendCombatLog(nextState, 'The last enemy falls to its wounds.')
     return nextState
   }
 
-  if (nextState.enemyAilments.freeze > 0) {
-    nextState.enemyAilments.freeze -= 1
-    appendCombatLog(nextState, `${enemy.name} is frozen and loses its turn.`)
-  } else {
-    resolveEnemyIntent(nextState, state.enemyIntent)
-  }
-
-  if (nextState.playerHealth === 0) {
-    nextState.phase = 'defeat'
-    appendCombatLog(nextState, 'You have been defeated.')
-    return nextState
+  for (const enemy of nextState.enemies) {
+    if (enemy.health === 0) continue
+    if (enemy.ailments.freeze > 0) {
+      enemy.ailments.freeze -= 1
+      appendCombatLog(nextState, `${enemy.name} is frozen and loses its turn.`)
+    } else {
+      resolveEnemyIntent(nextState, enemy)
+    }
+    if (nextState.playerHealth === 0) {
+      nextState.phase = 'defeat'
+      appendCombatLog(nextState, 'You have been defeated.')
+      return nextState
+    }
   }
 
   nextState.playerBlock = 0
   nextState.turnNumber += 1
   nextState.energy = 3
   nextState.cardsPlayedThisTurn = 0
-  advanceEnemyIntent(nextState, enemy)
+  for (const enemy of nextState.enemies) {
+    if (enemy.health > 0) advanceEnemyIntent(nextState, enemy)
+  }
   drawCards(nextState, 5, random)
   appendCombatLog(nextState, `Turn ${nextState.turnNumber} begins.`)
   return nextState
@@ -334,9 +447,11 @@ export function describeCardBaseAffix(
 
 function applyUtilityEffect(
   state: CombatState,
+  targets: CombatEnemyState[],
   effect: UtilityAffixEffect,
   amount: number,
   random: RandomSource,
+  defeatedEnemy: boolean,
 ): number {
   const cardsPlayed = state.cardsPlayedThisTurn
 
@@ -351,7 +466,7 @@ function applyUtilityEffect(
       if (state.hand.length <= 2) drawCards(state, amount, random)
       break
     case 'draw-if-kill':
-      if (state.enemyHealth === 0) drawCards(state, amount, random)
+      if (defeatedEnemy) drawCards(state, amount, random)
       break
     case 'draw-per-card-played':
       drawCards(state, amount * cardsPlayed, random)
@@ -366,7 +481,7 @@ function applyUtilityEffect(
       if (state.playerBlock === 0) state.playerBlock += amount
       break
     case 'block-if-kill':
-      if (state.enemyHealth === 0) state.playerBlock += amount
+      if (defeatedEnemy) state.playerBlock += amount
       break
     case 'energy':
       state.energy += amount
@@ -378,7 +493,7 @@ function applyUtilityEffect(
       state.energy += amount * cardsPlayed
       break
     case 'energy-if-kill':
-      if (state.enemyHealth === 0) state.energy += amount
+      if (defeatedEnemy) state.energy += amount
       break
     case 'heal':
       heal(state, amount)
@@ -387,15 +502,15 @@ function applyUtilityEffect(
       if (state.playerHealth <= state.maxPlayerHealth / 2) heal(state, amount)
       break
     case 'heal-if-kill':
-      if (state.enemyHealth === 0) heal(state, amount)
+      if (defeatedEnemy) heal(state, amount)
       break
     case 'heal-per-card-played':
       heal(state, amount * cardsPlayed)
       break
     case 'damage':
-      return dealDamage(state, amount)
+      return targets.reduce((total, target) => total + dealDamage(target, amount), 0)
     case 'damage-per-card-played':
-      return dealDamage(state, amount * cardsPlayed)
+      return targets.reduce((total, target) => total + dealDamage(target, amount * cardsPlayed), 0)
     case 'reduce-next-cost':
       state.nextCardCostReduction += amount
       break
@@ -406,16 +521,16 @@ function applyUtilityEffect(
   return 0
 }
 
-function applyElementalEffect(state: CombatState, element: Element): string | null {
+function applyElementalEffect(enemy: CombatEnemyState, element: Element): string | null {
   switch (element) {
     case 'fire':
-      state.enemyAilments.burn = Math.min(9, state.enemyAilments.burn + 2)
+      enemy.ailments.burn = Math.min(9, enemy.ailments.burn + 2)
       return 'Applied 2 burn.'
     case 'physical':
-      state.enemyAilments.bleed = Math.min(9, state.enemyAilments.bleed + 2)
+      enemy.ailments.bleed = Math.min(9, enemy.ailments.bleed + 2)
       return 'Applied 2 bleed.'
     case 'ice':
-      state.enemyAilments.freeze = Math.max(1, state.enemyAilments.freeze)
+      enemy.ailments.freeze = Math.max(1, enemy.ailments.freeze)
       return 'The enemy will lose its next turn to freeze.'
     case 'lightning':
     case 'beast':
@@ -423,38 +538,42 @@ function applyElementalEffect(state: CombatState, element: Element): string | nu
   }
 }
 
-function tickAilment(state: CombatState, ailment: Extract<EnemyAilment, 'burn' | 'bleed'>): void {
-  const stacks = state.enemyAilments[ailment]
+function tickAilment(
+  state: CombatState,
+  enemy: CombatEnemyState,
+  ailment: Extract<EnemyAilment, 'burn' | 'bleed'>,
+): void {
+  const stacks = enemy.ailments[ailment]
   if (stacks === 0) return
 
-  const damage = Math.min(state.enemyHealth, stacks)
-  state.enemyHealth -= damage
-  state.enemyAilments[ailment] = Math.max(0, stacks - 1)
-  appendCombatLog(state, `${state.enemyName} takes ${damage} ${ailment} damage.`)
+  const damage = Math.min(enemy.health, stacks)
+  enemy.health -= damage
+  enemy.ailments[ailment] = Math.max(0, stacks - 1)
+  appendCombatLog(state, `${enemy.name} takes ${damage} ${ailment} damage.`)
 }
 
-function resolveEnemyIntent(state: CombatState, intent: EnemyIntent): void {
-  if (intent.type === 'guard') {
-    state.enemyBlock += intent.block
-    appendCombatLog(state, `${state.enemyName} gains ${intent.block} block.`)
+function resolveEnemyIntent(state: CombatState, enemy: CombatEnemyState): void {
+  if (enemy.intent.type === 'guard') {
+    enemy.block += enemy.intent.block
+    appendCombatLog(state, `${enemy.name} gains ${enemy.intent.block} block.`)
     return
   }
 
-  const absorbed = Math.min(state.playerBlock, intent.damage)
-  const damage = intent.damage - absorbed
+  const absorbed = Math.min(state.playerBlock, enemy.intent.damage)
+  const damage = enemy.intent.damage - absorbed
   state.playerBlock -= absorbed
   state.playerHealth = Math.max(0, state.playerHealth - damage)
-  appendCombatLog(state, `${state.enemyName} deals ${damage} damage${absorbed > 0 ? ` (${absorbed} blocked)` : ''}.`)
+  appendCombatLog(state, `${enemy.name} deals ${damage} damage${absorbed > 0 ? ` (${absorbed} blocked)` : ''}.`)
 }
 
-function advanceEnemyIntent(state: CombatState, enemy: EnemyDefinition): void {
-  state.enemyIntentIndex = (state.enemyIntentIndex + 1) % enemy.intents.length
-  state.enemyIntent = enemy.intents[state.enemyIntentIndex]
-  appendCombatLog(state, `${enemy.name} prepares: ${describeEnemyIntent(state.enemyIntent)}.`)
+function advanceEnemyIntent(state: CombatState, enemy: CombatEnemyState): void {
+  enemy.intentIndex = (enemy.intentIndex + 1) % enemy.intents.length
+  enemy.intent = enemy.intents[enemy.intentIndex]
+  appendCombatLog(state, `${enemy.name} prepares: ${describeEnemyIntent(enemy.intent)}.`)
 }
 
 function drawCards(state: CombatState, amount: number, random: RandomSource): void {
-  const count = Math.max(0, amount)
+  const count = Math.min(Math.max(0, amount), MAX_HAND_SIZE - state.hand.length)
   for (let drawn = 0; drawn < count; drawn += 1) {
     if (state.drawPile.length === 0 && state.discardPile.length > 0) {
       state.drawPile = shuffle(state.discardPile, random)
@@ -485,12 +604,12 @@ function heal(state: CombatState, amount: number): void {
   state.playerHealth = Math.min(state.maxPlayerHealth, state.playerHealth + amount)
 }
 
-function dealDamage(state: CombatState, amount: number): number {
+function dealDamage(enemy: CombatEnemyState, amount: number): number {
   if (amount <= 0) return 0
-  const absorbed = Math.min(state.enemyBlock, amount)
-  state.enemyBlock -= absorbed
-  const damage = Math.min(state.enemyHealth, amount - absorbed)
-  state.enemyHealth -= damage
+  const absorbed = Math.min(enemy.block, amount)
+  enemy.block -= absorbed
+  const damage = Math.min(enemy.health, amount - absorbed)
+  enemy.health -= damage
   return damage
 }
 

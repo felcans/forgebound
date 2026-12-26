@@ -250,6 +250,14 @@
   font-size: 14px;
 }
 
+.route-node-composition {
+  color: #8492a8;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .map-card-footer {
   display: flex;
   align-items: end;

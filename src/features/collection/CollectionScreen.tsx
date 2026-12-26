@@ -1,6 +1,6 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import { CARD_BASES } from '../../game/cardbase'
-import type { CardBaseDefinition, CardInstance } from '../../game/types'
+import type { CardBaseDefinition, CardInstance, Rarity } from '../../game/types'
 import CardSearch from '../cards/CardSearch'
 import { CardDisplay } from '../cards/CardDisplay'
 import { useGameStore } from '../../stores/gameStore'
@@ -16,7 +16,14 @@ interface CollectionEntry {
   isBasePreview: boolean
 }
 
-const rarityOrder = { unique: 0, rare: 1, magic: 2, normal: 3 }
+const rarityOrder: Record<Rarity, number> = {
+  mythic: 0,
+  legendary: 1,
+  unique: 1,
+  rare: 2,
+  magic: 3,
+  normal: 4,
+}
 
 const sortLabels: Record<CollectionSort, string> = {
   'name-asc': 'Name A–Z',

@@ -15,26 +15,37 @@ describe('map runs', () => {
     expect(run.combat.hand).toHaveLength(5)
     expect(run.combat.drawPile).toHaveLength(5)
     expect(run.combat.energy).toBe(3)
-    expect(run.combat.enemyId).toBe(MAPS[0].encounters[0].enemyId)
+    expect(run.combat.enemies.map((enemy) => enemy.instanceId))
+      .toEqual(MAPS[0].encounters[0].enemies.map((enemy) => enemy.instanceId))
   })
 
   it('carries remaining health into the next encounter and completes after the boss', () => {
     const started = startMapRun(MAPS[0].id, deck, () => 0.5)
     const wonFirstEncounter = {
       ...started,
-      combat: { ...started.combat, phase: 'victory' as const, enemyHealth: 0, playerHealth: 23 },
+      combat: {
+        ...started.combat,
+        phase: 'victory' as const,
+        enemies: started.combat.enemies.map((enemy) => ({ ...enemy, health: 0 })),
+        playerHealth: 23,
+      },
     }
 
     const next = advanceMapRun(wonFirstEncounter, deck, () => 0.5)
     expect(next.encounterIndex).toBe(1)
-    expect(next.combat.enemyId).toBe(MAPS[0].encounters[1].enemyId)
+    expect(next.combat.enemies.map((enemy) => enemy.instanceId))
+      .toEqual(MAPS[0].encounters[1].enemies.map((enemy) => enemy.instanceId))
     expect(next.combat.playerHealth).toBe(23)
     expect(next.combat.phase).toBe('player-turn')
 
     const atBoss = {
       ...next,
       encounterIndex: MAPS[0].encounters.length - 1,
-      combat: { ...next.combat, phase: 'victory' as const, enemyHealth: 0 },
+      combat: {
+        ...next.combat,
+        phase: 'victory' as const,
+        enemies: next.combat.enemies.map((enemy) => ({ ...enemy, health: 0 })),
+      },
     }
     const complete = advanceMapRun(atBoss, deck, () => 0.5)
     expect(complete.status).toBe('complete')

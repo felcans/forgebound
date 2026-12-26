@@ -1,4 +1,4 @@
-export type Rarity = 'normal' | 'magic' | 'rare' | 'unique'
+export type Rarity = 'normal' | 'magic' | 'rare' | 'unique' | 'legendary' | 'mythic'
 export type AffixType = 'prefix' | 'suffix'
 export type CardCategory = 'Attack' | 'Defense' | 'Spell' | 'Utility'
 export type Element = 'fire' | 'ice' | 'lightning' | 'beast' | 'physical'
@@ -52,6 +52,7 @@ export interface CardBaseDefinition {
   name: string
   category: CardCategory
   element: Element
+  targeting?: CardTargeting
   cost: number
   damage: number
   block: number
@@ -125,6 +126,32 @@ export interface EnemyAilments {
   freeze: number
 }
 
+export type EnemySize = 'small' | 'large'
+export type EnemyLane = 'front' | 'back'
+export type CardTargeting = 'single-enemy' | 'all-enemies' | 'self' | 'none'
+
+export interface EncounterEnemyEntry {
+  instanceId: string
+  enemyId: string
+  size: EnemySize
+  position: {
+    slot: number
+    lane?: EnemyLane
+  }
+}
+
+export interface CombatEnemyState extends EncounterEnemyEntry {
+  name: string
+  description: string
+  maxHealth: number
+  health: number
+  block: number
+  intents: EnemyIntent[]
+  intent: EnemyIntent
+  intentIndex: number
+  ailments: EnemyAilments
+}
+
 export interface CombatState {
   drawPile: CardInstance[]
   hand: CardInstance[]
@@ -133,14 +160,7 @@ export interface CombatState {
   playerHealth: number
   maxPlayerHealth: number
   playerBlock: number
-  enemyId: string
-  enemyName: string
-  enemyMaxHealth: number
-  enemyHealth: number
-  enemyBlock: number
-  enemyIntent: EnemyIntent
-  enemyIntentIndex: number
-  enemyAilments: EnemyAilments
+  enemies: CombatEnemyState[]
   energy: number
   cardsPlayedThisTurn: number
   nextCardCostReduction: number
@@ -153,7 +173,7 @@ export interface MapEncounter {
   id: string
   name: string
   type: 'normal' | 'elite' | 'boss'
-  enemyId: string
+  enemies: EncounterEnemyEntry[]
 }
 
 export interface MapDefinition {

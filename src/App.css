@@ -918,8 +918,13 @@
   color: #c2aa6d;
 }
 
-.rarity-label.rarity-unique {
-  color: #c2aa6d;
+.rarity-label.rarity-unique,
+.rarity-label.rarity-legendary {
+  color: #ff812e;
+}
+
+.rarity-label.rarity-mythic {
+  color: #c875ff;
 }
 
 .rarity-label.rarity-normal {
@@ -935,7 +940,15 @@
 }
 
 .rarity-unique {
-  color: #c8a9d8;
+  color: #ff812e;
+}
+
+.rarity-legendary {
+  color: #ff812e;
+}
+
+.rarity-mythic {
+  color: #c875ff;
 }
 
 .inventory-foot {
@@ -1273,6 +1286,10 @@
   min-height: 77px;
 }
 
+.card-preview-panel > .large-card {
+  margin: 32px auto;
+}
+
 .preview-dot {
   width: 5px;
   height: 5px;
@@ -1290,28 +1307,55 @@
   align-self: center;
   flex-direction: column;
   margin: 17px auto 10px;
-  overflow: hidden;
-  border: 4px solid #b8a171;
+  padding: 4px;
   background:
     linear-gradient(157deg, rgba(222, 207, 165, 0.08), transparent 36%),
     #111b2c;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 0 0 3px rgba(7, 12, 23, 0.84);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
 }
 
-.rarity-border-magic {
-  border-color: #009cff;
+.large-card::before {
+  position: absolute;
+  z-index: 1;
+  inset: -7.6% -3.8%;
+  background-image: url('assets/CardFrames.png');
+  background-repeat: no-repeat;
+  background-size: 512% 194.3%;
+  background-position: 0% 50%;
+  content: '';
+  pointer-events: none;
 }
 
-.rarity-border-rare {
-  border-color: #c2aa6d;
+.card-frame-normal::before {
+  background-position: 1.17% 50%;
 }
 
-.rarity-border-unique {
-  border-color: #c2aa6d;
+.card-frame-normal {
+  --card-cost-x: 9.65%;
 }
 
-.rarity-border-normal {
-  border-color: #959595;
+.card-frame-magic::before {
+  background-position: 25.77% 50%;
+}
+
+.card-frame-magic {
+  --card-cost-x: 11.1%;
+}
+
+.card-frame-rare::before {
+  background-position: 50% 50%;
+}
+
+.card-frame-legendary::before {
+  background-position: 74.31% 50%;
+}
+
+.card-frame-mythic::before {
+  background-position: 98.79% 50%;
+}
+
+.card-frame-mythic {
+  --card-cost-x: 10.5%;
 }
 
 .card-art {
@@ -1407,7 +1451,7 @@
   position: absolute;
   z-index: 2;
   top: 11px;
-  left: 12px;
+  right: 10px;
   color: rgba(235, 230, 215, 0.76);
   font-size: 7px;
 }
@@ -1415,21 +1459,23 @@
 .card-cost {
   position: absolute;
   z-index: 2;
-  top: 9px;
-  right: 10px;
+  top: 5.85%;
+  left: var(--card-cost-x, 11.6%);
   display: grid;
-  width: 25px;
-  height: 25px;
+  width: 13.8%;
+  height: 8.5%;
   place-items: center;
-  border: 1px solid rgba(222, 203, 151, 0.76);
   border-radius: 50%;
   background: rgba(8, 15, 28, 0.88);
   color: #e9ddb9;
   font-family: var(--serif);
   font-size: 13px;
+  transform: translate(-50%, -50%);
 }
 
 .large-card-body {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -1547,6 +1593,7 @@
 
 .card-bottom-mark {
   position: absolute;
+  z-index: 2;
   right: 7px;
   bottom: 6px;
   color: #8491a4;

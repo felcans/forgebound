@@ -63,6 +63,19 @@ describe('GameService local persistence', () => {
     expect(persistedState.cards[persistedState.cards.length - 1]).toEqual(result.card)
   })
 
+  it('loads legendary and mythic card rarities from saved state', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    state.cards[0].rarity = 'legendary'
+    state.cards[1].rarity = 'mythic'
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+
+    const loadedState = new LocalGameRepository(storage).load()
+
+    expect(loadedState.cards[0].rarity).toBe('legendary')
+    expect(loadedState.cards[1].rarity).toBe('mythic')
+  })
+
   it('restores five attack cards and five defense cards', () => {
     const storage = new MemoryStorage()
     const service = new GameService(new LocalGameRepository(storage))

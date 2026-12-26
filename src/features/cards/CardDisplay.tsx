@@ -28,10 +28,11 @@ export function CardDisplay({
     ...card.affixes.filter((affix) => affix.type === 'suffix'),
   ]
   const stats = getModifiedCardStats(base, card)
+  const displayRarity = card.rarity === 'unique' ? 'legendary' : card.rarity
 
   return (
     <article
-      className={`large-card rarity-border-${card.rarity} ${onSelect ? 'is-selectable' : ''} ${isSelected ? 'is-selected' : ''}`}
+      className={`large-card card-frame-${displayRarity} ${onSelect ? 'is-selectable' : ''} ${isSelected ? 'is-selected' : ''}`}
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
       aria-pressed={onSelect ? isSelected : undefined}
@@ -44,13 +45,13 @@ export function CardDisplay({
         }
       } : undefined}
     >
-      <div className={`card-art art-${base.element} ${getCardArtClassName(base)} rarity-border-${card.rarity}`}>
+      <div className={`card-art art-${base.element} ${getCardArtClassName(base)}`}>
         <span className="card-level">ILVL {card.itemLevel.toString().padStart(2, '0')}</span>
-        <span className="card-cost">{stats.cost}</span>
       </div>
+      <span className="card-cost">{stats.cost}</span>
       <div className="large-card-body">
         <div className="large-card-heading">
-          <span className={`rarity-label rarity-${card.rarity}`}>{card.rarity} · {base.category}</span>
+          <span className={`rarity-label rarity-${displayRarity}`}>{displayRarity} · {base.category}</span>
           <span className="element-label">{base.element}</span>
         </div>
         <h3>{card.name}</h3>

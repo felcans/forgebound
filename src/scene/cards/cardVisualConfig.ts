@@ -31,11 +31,25 @@ export const CARD_VISUAL_CONFIGS: Record<Rarity, CardVisualConfig> = {
     ornamentScale: 1.15,
   },
   unique: {
-    frameColor: '#e8ddc0',
-    accentColor: '#f0e8d5',
-    emissiveColor: '#d7c08a',
+    frameColor: '#ff812e',
+    accentColor: '#ffb36b',
+    emissiveColor: '#e75b15',
     emissiveIntensity: 0.085,
     ornamentScale: 1.35,
+  },
+  legendary: {
+    frameColor: '#ff812e',
+    accentColor: '#ffb36b',
+    emissiveColor: '#e75b15',
+    emissiveIntensity: 0.085,
+    ornamentScale: 1.35,
+  },
+  mythic: {
+    frameColor: '#c875ff',
+    accentColor: '#e1a3ff',
+    emissiveColor: '#9e43dc',
+    emissiveIntensity: 0.11,
+    ornamentScale: 1.5,
   },
 }
 
