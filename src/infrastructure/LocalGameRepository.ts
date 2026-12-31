@@ -1,6 +1,7 @@
 import { createStarterState } from '../game/catalog'
 import { AFFIXES } from '../game/affix'
 import { CARD_BASES } from '../game/cardbase'
+import { normalizeCardRarity } from '../game/cardRarity'
 import type { GameRepository } from '../application/GameRepository'
 import type { GameState } from '../game/types'
 
@@ -32,23 +33,27 @@ export class LocalGameRepository implements GameRepository {
       throw new Error('Saved Forgebound data has an unsupported shape. It was not overwritten.')
     }
 
-    const refreshedState = refreshDisplayNames(value)
+    const refreshedState = refreshSavedCards(value)
     if (refreshedState !== value) this.save(refreshedState)
     return refreshedState
   }
 
   save(state: GameState): void {
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(state))
+    this.storage.setItem(STORAGE_KEY, JSON.stringify({
+      ...state,
+      cards: state.cards.map(normalizeCardRarity),
+    }))
   }
 }
 
-function refreshDisplayNames(state: GameState): GameState {
+function refreshSavedCards(state: GameState): GameState {
   const basesById = new Map(CARD_BASES.map((base) => [base.id, base]))
   const affixesById = new Map(AFFIXES.map((affix) => [affix.id, affix]))
   let stateChanged = false
   const cards = state.cards.map((card) => {
-    const base = basesById.get(card.baseId)
-    const affixes = card.affixes.map((affix) => {
+    const normalizedCard = normalizeCardRarity(card)
+    const base = basesById.get(normalizedCard.baseId)
+    const affixes = normalizedCard.affixes.map((affix) => {
       const definition = affixesById.get(affix.definitionId)
       return definition && definition.name !== affix.name
         ? { ...affix, name: definition.name }
@@ -58,13 +63,13 @@ function refreshDisplayNames(state: GameState): GameState {
     const suffix = affixes.find((affix) => affix.type === 'suffix')
     const name = base
       ? `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`
-      : card.name
-    const cardChanged = name !== card.name
-      || affixes.some((affix, index) => affix !== card.affixes[index])
+      : normalizedCard.name
+    const cardChanged = normalizedCard !== card || name !== card.name
+      || affixes.some((affix, index) => affix !== normalizedCard.affixes[index])
     if (!cardChanged) return card
 
     stateChanged = true
-    return { ...card, name, affixes }
+    return { ...normalizedCard, name, affixes }
   })
 
   return stateChanged ? { ...state, cards } : state

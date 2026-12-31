@@ -533,7 +533,7 @@ function applyElementalEffect(enemy: CombatEnemyState, element: Element): string
       enemy.ailments.freeze = Math.max(1, enemy.ailments.freeze)
       return 'The enemy will lose its next turn to freeze.'
     case 'lightning':
-    case 'beast':
+    case 'summon':
       return null
   }
 }

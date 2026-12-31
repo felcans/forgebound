@@ -57,6 +57,6 @@ export const ELEMENT_ACCENTS: Record<Element, string> = {
   fire: '#bd8055',
   ice: '#9ebbd0',
   lightning: '#d7c08a',
-  beast: '#9cac88',
+  summon: '#9cac88',
   physical: '#b3aa9a',
 }

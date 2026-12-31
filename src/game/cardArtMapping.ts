@@ -28,7 +28,7 @@ function getCardArtPosition(base: CardBaseDefinition): CardArtPosition {
 
   if (category === 'Defense') return { col: 0, row: 2 }
   if (category === 'Utility') return { col: 1, row: 2 }
-  if ((element === 'beast' || element === 'physical') && category === 'Spell') {
+  if ((element === 'summon' || element === 'physical') && category === 'Spell') {
     return { col: 2, row: 2 }
   }
 

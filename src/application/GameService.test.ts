@@ -76,6 +76,67 @@ describe('GameService local persistence', () => {
     expect(loadedState.cards[1].rarity).toBe('mythic')
   })
 
+  it('trims excess saved modifiers and updates rarity without losing the first three', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    const card = state.cards.find((candidate) => candidate.id === 'card-ashen-ward')!
+    card.affixes.push({
+      definitionId: 'of-endurance', name: 'of the Long Vigil', type: 'suffix', stat: 'block', value: 1,
+    })
+    card.rarity = 'magic'
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+
+    const loadedState = new LocalGameRepository(storage).load()
+    const savedCard = JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null').cards
+      .find((candidate: { id: string }) => candidate.id === card.id)
+
+    expect(loadedState.cards.find((candidate) => candidate.id === card.id)).toMatchObject({
+      rarity: 'rare',
+      affixes: card.affixes.slice(0, 3),
+    })
+    expect(savedCard.rarity).toBe('rare')
+    expect(savedCard.affixes).toEqual(card.affixes.slice(0, 3))
+  })
+
+  it('updates mismatched saved rarities while leaving exceptional rarities unchanged', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    state.cards[0].rarity = 'rare'
+    state.cards[1].rarity = 'magic'
+    state.cards[2].rarity = 'normal'
+    state.cards[3].rarity = 'magic'
+    state.cards[4].rarity = 'legendary'
+    state.cards[5].rarity = 'mythic'
+    state.cards[6].rarity = 'unique'
+    state.cards[5].affixes = state.cards[3].affixes.slice(0, 2)
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+
+    const loadedState = new LocalGameRepository(storage).load()
+
+    expect(loadedState.cards.slice(0, 7).map((card) => card.rarity)).toEqual([
+      'normal', 'normal', 'magic', 'rare', 'legendary', 'mythic', 'unique',
+    ])
+    expect(loadedState.cards[5].affixes).toEqual(state.cards[5].affixes)
+    expect(JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')).toEqual(loadedState)
+  })
+
+  it('preserves removed legacy affixes and their values when loading saved cards', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    const card = state.cards.find((candidate) => candidate.id === 'card-stormlance')!
+    card.name = 'Thunder-marked Skybreak Spear'
+    card.affixes = [
+      { definitionId: 'storm-touched', name: 'Thunder-marked', type: 'prefix', stat: 'damage', value: 4 },
+    ]
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+
+    const loadedState = new LocalGameRepository(storage).load()
+
+    expect(loadedState.cards.find((candidate) => candidate.id === card.id)).toEqual(card)
+    expect(JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null').cards
+      .find((candidate: { id: string }) => candidate.id === card.id).affixes).toEqual(card.affixes)
+  })
+
   it('restores five attack cards and five defense cards', () => {
     const storage = new MemoryStorage()
     const service = new GameService(new LocalGameRepository(storage))
@@ -109,15 +170,15 @@ describe('GameService local persistence', () => {
     const refreshedState = new LocalGameRepository(storage).load()
 
     expect(refreshedState.cards.find((card) => card.id === 'card-stormlance')).toMatchObject({
-      name: 'Thunder-marked Skybreak Spear',
-      affixes: [{ name: 'Thunder-marked' }],
+      name: 'Star-sighted Skybreak Spear',
+      affixes: [{ name: 'Star-sighted' }],
     })
     expect(refreshedState.cards.find((card) => card.id === 'card-ashen-ward')).toMatchObject({
-      name: 'Bronze-tempered Runes of the Last Bastion of the Pillared Gate',
+      name: 'Bronze-tempered Runes of the Last Bastion of the Guarding Star',
       affixes: [
         { name: 'Bronze-tempered' },
-        { name: 'of the Pillared Gate' },
-        { name: 'of the Stillwater Veil' },
+        { name: 'of the Guarding Star' },
+        { name: 'of the Unbroken Vigil' },
       ],
     })
     expect(JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')).toEqual(refreshedState)

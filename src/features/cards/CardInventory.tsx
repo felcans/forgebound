@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { AFFIXES } from '../../game/affix'
+import { getCardArtClassName } from '../../game/cardArtMapping'
 import { CARD_BASES } from '../../game/cardbase'
 import type { CardInstance, Rarity } from '../../game/types'
 import { useGameStore } from '../../stores/gameStore'
@@ -110,8 +111,8 @@ function CardInventory({ onSelectionChange }: CardInventoryProps) {
                     onSelectionChange?.()
                   }}
                 >
-                  <span className={`mini-card-art art-${base.element}`} aria-hidden="true">
-                    <span>{base.element === 'ice' ? '❄' : base.element === 'lightning' ? 'ϟ' : base.element === 'beast' ? '♧' : '✦'}</span>
+                  <span className="mini-card-art" aria-hidden="true">
+                    <span className={`mini-card-art-image ${getCardArtClassName(base)}`} />
                   </span>
                   <span className="inventory-base-copy">
                     <strong>{base.name}</strong>

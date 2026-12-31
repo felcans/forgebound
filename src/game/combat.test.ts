@@ -29,11 +29,17 @@ function createTestCard(baseId: string): CardInstance {
 }
 
 describe('affix catalog', () => {
-  it('contains 50 prefixes, 50 suffixes, and 25 executable utility affixes', () => {
-    expect(AFFIXES.filter((affix) => affix.type === 'prefix')).toHaveLength(50)
-    expect(AFFIXES.filter((affix) => affix.type === 'suffix')).toHaveLength(50)
-    expect(AFFIXES.filter((affix) => affix.stat === 'utility')).toHaveLength(25)
-    expect(new Set(AFFIXES.map((affix) => affix.id)).size).toBe(100)
+  it('contains only one affix per effect, with damage and block rolling from 1 to 3', () => {
+    const effects = AFFIXES.map((affix) => (
+      affix.stat === 'utility' ? `utility:${affix.effect}` : affix.stat
+    ))
+    expect(new Set(effects).size).toBe(AFFIXES.length)
+    expect(new Set(AFFIXES.map((affix) => affix.id)).size).toBe(AFFIXES.length)
+    expect(AFFIXES.every((affix) => affix.tier === 1)).toBe(true)
+    for (const stat of ['damage', 'block'] as const) {
+      expect(AFFIXES.filter((affix) => affix.stat === stat)).toMatchObject([{ minValue: 1, maxValue: 3 }])
+      expect(AFFIXES.some((affix) => affix.stat === 'utility' && affix.effect === stat)).toBe(false)
+    }
     expect(AFFIXES.filter((affix) => affix.stat === 'utility').every((affix) => affix.effect)).toBe(true)
   })
 })
@@ -71,7 +77,7 @@ describe('combat card effects', () => {
     expect(describeCardBaseAffix(getCardBaseAffixes(attack)[0], attack, { damage: 5, block: 0 }))
       .toBe('Deal 5 fire damage.')
     expect(describeCardBaseAffix(getCardBaseAffixes(spell)[0], spell, { damage: 8, block: 0 }))
-      .toBe('Deal 8 beast damage.')
+      .toBe('Deal 8 summon damage.')
     expect(describeCardBaseAffix(getCardBaseAffixes(defense)[0], defense, { damage: 0, block: 6 }))
       .toBe('Gain 6 block.')
     expect(getCardBaseAffixes(utility).some((affix) => affix.type === 'utility')).toBe(true)
@@ -79,6 +85,20 @@ describe('combat card effects', () => {
 
     const multiEffectBase = { ...attack, block: 3 }
     expect(getCardBaseAffixes(multiEffectBase).map((affix) => affix.type)).toEqual(['damage', 'block'])
+  })
+
+  it('deals summon damage without adding an elemental ailment', () => {
+    const card = createTestCard('fangbound-prowl')
+    const state = createCombatState([card], { enemyHealth: 20, openingHandSize: 1 })
+
+    const result = playCard(state, card.id, state.enemies[0].instanceId)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.enemies[0]).toMatchObject({
+      health: 12,
+      ailments: { burn: 0, bleed: 0, freeze: 0 },
+    })
   })
 
   it('resolves utility base affixes when playing cards', () => {

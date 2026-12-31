@@ -1,7 +1,7 @@
 export type Rarity = 'normal' | 'magic' | 'rare' | 'unique' | 'legendary' | 'mythic'
 export type AffixType = 'prefix' | 'suffix'
 export type CardCategory = 'Attack' | 'Defense' | 'Spell' | 'Utility'
-export type Element = 'fire' | 'ice' | 'lightning' | 'beast' | 'physical'
+export type Element = 'fire' | 'ice' | 'lightning' | 'summon' | 'physical'
 export type AffixStat = 'damage' | 'block' | 'cost' | 'utility'
 export type UtilityAffixEffect =
   | 'draw'
@@ -67,6 +67,7 @@ export interface AffixDefinition {
   name: string
   type: AffixType
   stat: AffixStat
+  tier: number
   minValue: number
   maxValue: number
   requiredTags: string[]

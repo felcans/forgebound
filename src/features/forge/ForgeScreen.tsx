@@ -13,11 +13,11 @@ import CardInventory from '../cards/CardInventory'
 import { useGameStore } from '../../stores/gameStore'
 
 const operationDescriptions: Record<CraftingOperationId, string> = {
-  transmute: 'Turn a normal card into a magic card with random modifiers.',
-  augment: 'Add one modifier to a magic card with an open slot.',
+  transmute: 'Turn a normal card into a magic card with one random modifier.',
+  augment: 'Add one modifier to a magic card, making it rare.',
   regal: 'Raise a magic card to rare and add a modifier.',
-  exalt: 'Add a modifier to a rare card.',
-  chaos: 'Replace every modifier on a rare card.',
+  exalt: 'Add a modifier to a rare card, up to three total.',
+  chaos: 'Replace every modifier on a rare card with up to three modifiers.',
   divine: 'Reroll the numerical values of a rare card’s modifiers.',
   annul: 'Remove one random modifier from a magic or rare card.',
   sterling: 'Replace one random prefix with a different eligible prefix.',

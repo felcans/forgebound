@@ -24,10 +24,13 @@ build and deploy the site at `https://felcans.github.io/forgebound/`.
 
 ## Architecture
 
-- `src/game/cardbase.ts` and `src/game/affix.ts` keep the 56 card bases and 100 affixes modular; `src/game/catalog.ts` holds crafting operations and starter state.
+- `src/game/cardbase.ts` and `src/game/affix.ts` keep card bases and affixes modular; `src/game/catalog.ts` holds crafting operations and starter state.
 - `src/game` also contains pure crafting rules and a tested card-play effect engine.
 - `src/application` exposes game actions through a repository boundary, ready to be backed by an API later.
 - `src/infrastructure/LocalGameRepository.ts` persists the current single-player state in browser storage.
 - `src/App.tsx` provides the title screen, while `src/forge.tsx` contains the forge UI; neither calls network endpoints.
 
 Crafting randomness is injectable so engine behavior can be tested deterministically. Browser storage is a local development adapter, not a trusted authority boundary. A future server should own validation, random outcomes, and state updates by using the game/application contracts rather than trusting client-submitted results.
+
+Cards can have up to three crafted modifiers in addition to their built-in effects. Normal cards have none, magic cards have one, and rare cards have two or three; legendary and mythic rarities do not depend on modifier count. Saved cards with more than three modifiers keep their first three.
+Craftable affixes have one definition per effect; damage and block modifiers roll from 1 to 3. Existing saved modifiers retain their effects and values.

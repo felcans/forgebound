@@ -702,39 +702,19 @@
 }
 
 .mini-card-art {
-  position: relative;
-  display: grid;
+  display: flex;
   width: 26px;
   height: 34px;
   flex: 0 0 auto;
-  place-items: center;
+  justify-content: center;
   overflow: hidden;
   border: 1px solid rgba(215, 192, 138, 0.38);
-  background: linear-gradient(145deg, #273953, #111a2b);
 }
 
-.mini-card-art::before {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  border: 1px solid rgba(215, 192, 138, 0.36);
-  content: '';
-  transform: rotate(45deg);
-}
-
-.mini-card-art > span {
-  z-index: 1;
-  color: #e2d3ab;
-  font-size: 15px;
-}
-
-.mini-card-art small {
-  position: absolute;
-  right: 3px;
-  bottom: 1px;
-  color: rgba(233, 236, 241, 0.72);
-  font-family: var(--mono);
-  font-size: 6px;
+.mini-card-art-image {
+  height: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 5 / 3;
 }
 
 .art-ice {
@@ -745,7 +725,7 @@
   background: linear-gradient(145deg, #756b47, #292d3a 68%, #111a2a);
 }
 
-.art-beast {
+.art-summon {
   background: linear-gradient(145deg, #52694f, #1e2b30 68%, #111a25);
 }
 
@@ -1308,6 +1288,7 @@
   flex-direction: column;
   margin: 17px auto 10px;
   padding: 4px;
+  border: 3px solid #959595;
   background:
     linear-gradient(157deg, rgba(222, 207, 165, 0.08), transparent 36%),
     #111b2c;
@@ -1318,6 +1299,7 @@
   position: absolute;
   z-index: 1;
   inset: -7.6% -3.8%;
+  display: none;
   background-image: url('assets/CardFrames.png');
   background-repeat: no-repeat;
   background-size: 512% 194.3%;
@@ -1340,14 +1322,23 @@
 
 .card-frame-magic {
   --card-cost-x: 11.1%;
+  border-color: #009cff;
 }
 
 .card-frame-rare::before {
   background-position: 50% 50%;
 }
 
+.card-frame-rare {
+  border-color: #c2aa6d;
+}
+
 .card-frame-legendary::before {
   background-position: 74.31% 50%;
+}
+
+.card-frame-legendary {
+  border-color: #ff812e;
 }
 
 .card-frame-mythic::before {
@@ -1356,6 +1347,7 @@
 
 .card-frame-mythic {
   --card-cost-x: 10.5%;
+  border-color: #c875ff;
 }
 
 .card-art {
@@ -1384,7 +1376,7 @@
     linear-gradient(180deg, #38394a, #272c3e 74%, #111a2a);
 }
 
-.card-art.art-beast {
+.card-art.art-summon {
   background:
     radial-gradient(ellipse at 50% 66%, rgba(151, 185, 143, 0.28), transparent 25%),
     linear-gradient(180deg, #2b3c43, #1c2d37 74%, #0e1929);
@@ -1397,53 +1389,53 @@
 }
 
 /* Card art panels from cardart.png 3x3 grid */
-.card-art.card-art-panel-0-0,
-.card-art.card-art-panel-1-0,
-.card-art.card-art-panel-2-0,
-.card-art.card-art-panel-0-1,
-.card-art.card-art-panel-1-1,
-.card-art.card-art-panel-2-1,
-.card-art.card-art-panel-0-2,
-.card-art.card-art-panel-1-2,
-.card-art.card-art-panel-2-2 {
+:is(.card-art, .mini-card-art-image).card-art-panel-0-0,
+:is(.card-art, .mini-card-art-image).card-art-panel-1-0,
+:is(.card-art, .mini-card-art-image).card-art-panel-2-0,
+:is(.card-art, .mini-card-art-image).card-art-panel-0-1,
+:is(.card-art, .mini-card-art-image).card-art-panel-1-1,
+:is(.card-art, .mini-card-art-image).card-art-panel-2-1,
+:is(.card-art, .mini-card-art-image).card-art-panel-0-2,
+:is(.card-art, .mini-card-art-image).card-art-panel-1-2,
+:is(.card-art, .mini-card-art-image).card-art-panel-2-2 {
   background-image: url('assets/cardart.png');
   background-repeat: no-repeat;
   background-size: 300% 300%;
 }
 
-.card-art.card-art-panel-0-0 {
+:is(.card-art, .mini-card-art-image).card-art-panel-0-0 {
   background-position: 0% 0%;
 }
 
-.card-art.card-art-panel-1-0 {
+:is(.card-art, .mini-card-art-image).card-art-panel-1-0 {
   background-position: 50% 0%;
 }
 
-.card-art.card-art-panel-2-0 {
+:is(.card-art, .mini-card-art-image).card-art-panel-2-0 {
   background-position: 100% 0%;
 }
 
-.card-art.card-art-panel-0-1 {
+:is(.card-art, .mini-card-art-image).card-art-panel-0-1 {
   background-position: 0% 50%;
 }
 
-.card-art.card-art-panel-1-1 {
+:is(.card-art, .mini-card-art-image).card-art-panel-1-1 {
   background-position: 50% 50%;
 }
 
-.card-art.card-art-panel-2-1 {
+:is(.card-art, .mini-card-art-image).card-art-panel-2-1 {
   background-position: 100% 50%;
 }
 
-.card-art.card-art-panel-0-2 {
+:is(.card-art, .mini-card-art-image).card-art-panel-0-2 {
   background-position: 0% 100%;
 }
 
-.card-art.card-art-panel-1-2 {
+:is(.card-art, .mini-card-art-image).card-art-panel-1-2 {
   background-position: 50% 100%;
 }
 
-.card-art.card-art-panel-2-2 {
+:is(.card-art, .mini-card-art-image).card-art-panel-2-2 {
   background-position: 100% 100%;
 }
 
@@ -1575,7 +1567,9 @@
 
 .card-stats {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid rgba(190, 202, 220, 0.18);
@@ -1583,12 +1577,28 @@
   font-size: 7px;
 }
 
+.card-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-stat svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
 .card-stats b {
-  margin-left: 5px;
   color: #e0d09e;
   font-family: var(--serif);
   font-size: 12px;
   font-weight: 400;
+}
+
+.card-stat small {
+  font-size: 7px;
+  letter-spacing: 0.04em;
 }
 
 .card-bottom-mark {

@@ -26,6 +26,23 @@ describe('card base catalog', () => {
 })
 
 describe('craftCard', () => {
+  it('matches minion affixes to minion-tagged cards', () => {
+    const state = createStarterState()
+    const card = { ...state.cards[0], baseId: 'fangbound-prowl', rarity: 'normal' as const, affixes: [] }
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)!
+    const affix = AFFIXES.find((candidate) => candidate.id === 'of-the-hollow-march')!
+
+    expect(base.element).toBe('summon')
+    expect(base.tags).toContain('minion')
+    expect(affix.requiredTags).toContain('minion')
+    expect(getCraftingPreview({ ...state, cards: [card] }, card.id, 'transmute').eligibleAffixes)
+      .toContainEqual(affix)
+
+    const fireCard = { ...card, baseId: 'ember-strike' }
+    expect(getCraftingPreview({ ...state, cards: [fireCard] }, card.id, 'transmute').eligibleAffixes)
+      .not.toContainEqual(affix)
+  })
+
   it('makes every catalog affix eligible for at least one card base', () => {
     const starter = createStarterState()
     const eligibleAffixIds = new Set<string>()
@@ -48,7 +65,7 @@ describe('craftCard', () => {
 
   it('transmutes a normal card and consumes one currency only on success', () => {
     const state = cardState('card-cinderbrand')
-    const result = craftCard(state, 'card-cinderbrand', 'transmute', fixedRandom)
+    const result = craftCard(state, 'card-cinderbrand', 'transmute', () => 0.99)
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -58,11 +75,21 @@ describe('craftCard', () => {
     expect(state.cards[0].rarity).toBe('normal')
   })
 
-  it('adds a modifier with Augment and upgrades rarity with Regal', () => {
+  it('makes a magic card rare when Augment or Regal adds a second modifier', () => {
     const magic = cardState('card-stormlance')
     const augmented = craftCard(magic, 'card-stormlance', 'augment', fixedRandom)
     expect(augmented.ok).toBe(true)
-    if (augmented.ok) expect(augmented.card.affixes).toHaveLength(2)
+    if (augmented.ok) {
+      expect(augmented.card.affixes).toHaveLength(2)
+      expect(augmented.card.rarity).toBe('rare')
+      expect(getCraftingPreview(augmented.state, 'card-stormlance', 'regal').allowed).toBe(false)
+      const upgraded = craftCard(augmented.state, 'card-stormlance', 'exalt', fixedRandom)
+      expect(upgraded.ok).toBe(true)
+      if (upgraded.ok) {
+        expect(upgraded.card.affixes).toHaveLength(3)
+        expect(upgraded.card.rarity).toBe('rare')
+      }
+    }
 
     const regaled = craftCard(magic, 'card-stormlance', 'regal', fixedRandom)
     expect(regaled.ok).toBe(true)
@@ -74,11 +101,11 @@ describe('craftCard', () => {
 
   it('adds a modifier to a rare card and rerolls its modifiers with Chaos', () => {
     const state = cardState('card-ashen-ward')
-    state.cards[0].affixes = [state.cards[0].affixes[0]]
+    state.cards[0].affixes.pop()
 
     const exalted = craftCard(state, 'card-ashen-ward', 'exalt', fixedRandom)
     expect(exalted.ok).toBe(true)
-    if (exalted.ok) expect(exalted.card.affixes).toHaveLength(2)
+    if (exalted.ok) expect(exalted.card.affixes).toHaveLength(3)
 
     const chaosState = cardState('card-ashen-ward')
     const oldAffixCount = chaosState.cards[0].affixes.length
@@ -91,18 +118,70 @@ describe('craftCard', () => {
     }
   })
 
+  it('allows a third modifier but rejects additional modifiers without spending currency', () => {
+    const state = cardState('card-ashen-ward')
+    state.cards[0].affixes.pop()
+    const third = craftCard(state, 'card-ashen-ward', 'exalt', fixedRandom)
+
+    expect(third.ok).toBe(true)
+    if (!third.ok) return
+    expect(third.card.affixes).toHaveLength(3)
+
+    const before = structuredClone(third.state)
+    expect(getCraftingPreview(third.state, third.card.id, 'exalt')).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining('maximum of 3'),
+      eligibleAffixes: [],
+    })
+    expect(craftCard(third.state, third.card.id, 'exalt', fixedRandom)).toMatchObject({
+      ok: false,
+      error: { code: 'NO_ELIGIBLE_AFFIX' },
+    })
+    expect(third.state).toEqual(before)
+  })
+
+  it('limits Chaos rerolls to three modifiers', () => {
+    const state = cardState('card-ashen-ward')
+    const result = craftCard(state, 'card-ashen-ward', 'chaos', () => 0.99)
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.card.affixes).toHaveLength(3)
+  })
+
   it('divines modifier values and annuls one modifier', () => {
     const state = cardState('card-ashen-ward')
     const divine = craftCard(state, 'card-ashen-ward', 'divine', fixedRandom)
     expect(divine.ok).toBe(true)
     if (divine.ok) {
       expect(divine.card.affixes).toHaveLength(state.cards[0].affixes.length)
-      expect(divine.card.affixes.map((affix) => affix.value)).toEqual([1, 2, 1])
+      expect(divine.card.affixes.map((affix) => affix.value)).toEqual([1, 3, 1])
     }
 
     const annul = craftCard(state, 'card-ashen-ward', 'annul', fixedRandom)
     expect(annul.ok).toBe(true)
     if (annul.ok) expect(annul.card.affixes).toHaveLength(state.cards[0].affixes.length - 1)
+  })
+
+  it('lowers rarity when Annul removes the last affix at each threshold', () => {
+    const state = cardState('card-ashen-ward')
+    const fromThree = craftCard(state, 'card-ashen-ward', 'annul', fixedRandom)
+    expect(fromThree.ok).toBe(true)
+    if (!fromThree.ok) return
+    expect(fromThree.card).toMatchObject({ rarity: 'rare', affixes: expect.any(Array) })
+    expect(fromThree.card.affixes).toHaveLength(2)
+
+    const fromTwo = craftCard(fromThree.state, 'card-ashen-ward', 'annul', fixedRandom)
+    expect(fromTwo.ok).toBe(true)
+    if (!fromTwo.ok) return
+    expect(fromTwo.card.rarity).toBe('magic')
+    expect(fromTwo.card.affixes).toHaveLength(1)
+
+    const fromOne = craftCard(fromTwo.state, 'card-ashen-ward', 'annul', fixedRandom)
+    expect(fromOne.ok).toBe(true)
+    if (!fromOne.ok) return
+    expect(fromOne.card.rarity).toBe('normal')
+    expect(fromOne.card.affixes).toHaveLength(0)
+    expect(fromOne.card.name).toBe('Runes of the Last Bastion')
   })
 
   it('Sterling replaces one prefix without duplicating an existing affix', () => {
@@ -176,7 +255,7 @@ describe('craftCard', () => {
     expect(craftCard(noPoolState, 'card-iron-focus', 'transmute', fixedRandom).ok).toBe(true)
   })
 
-  it('requires an existing modifier for Divine and previews the modifiers it will reroll', () => {
+  it('previews modifiers for Divine and rejects a card without modifiers', () => {
     const state = cardState('card-ashen-ward')
     const preview = getCraftingPreview(state, 'card-ashen-ward', 'divine')
     expect(preview.allowed).toBe(true)
@@ -187,11 +266,61 @@ describe('craftCard', () => {
     state.cards[0].affixes = []
     expect(getCraftingPreview(state, 'card-ashen-ward', 'divine')).toMatchObject({
       allowed: false,
-      reason: expect.stringContaining('modifier'),
+      reason: expect.stringContaining('rare'),
     })
   })
 
+  it('preserves legacy affixes and prevents adding their equivalent effects', () => {
+    const state = cardState('card-ashen-ward')
+    state.cards[0].affixes = [
+      { definitionId: 'storm-touched', name: 'Thunder-marked', type: 'prefix', stat: 'damage', value: 4 },
+      { definitionId: 'wardweaver', name: 'Aegis-woven', type: 'prefix', stat: 'utility', value: 3, effect: 'block' },
+    ]
+    const before = structuredClone(state)
+    const preview = getCraftingPreview(state, 'card-ashen-ward', 'exalt')
+
+    expect(preview.eligibleAffixes.some((affix) => affix.stat === 'damage' || affix.stat === 'block')).toBe(false)
+    expect(getCraftingPreview(state, 'card-ashen-ward', 'divine').eligibleAffixes.map((affix) => affix.id))
+      .toEqual(['storm-touched', 'wardweaver'])
+    const result = craftCard(state, 'card-ashen-ward', 'divine', fixedRandom)
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.card.affixes).toEqual([
+        { ...state.cards[0].affixes[0], value: 1 },
+        { ...state.cards[0].affixes[1], value: 1 },
+      ])
+    }
+    expect(state).toEqual(before)
+  })
+
+  it('does not spend currency rerolling an unknown legacy effect', () => {
+    const state = cardState('card-ashen-ward')
+    state.cards[0].affixes = [
+      { definitionId: 'unknown', name: 'Unknown', type: 'prefix', stat: 'utility', value: 1 },
+      { definitionId: 'tempered', name: 'Bronze-tempered', type: 'prefix', stat: 'block', value: 1 },
+    ]
+    const before = structuredClone(state)
+
+    expect(getCraftingPreview(state, 'card-ashen-ward', 'divine')).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining('unknown effect'),
+    })
+    expect(craftCard(state, 'card-ashen-ward', 'divine', fixedRandom)).toMatchObject({
+      ok: false,
+      error: { code: 'UNKNOWN_AFFIX' },
+    })
+    expect(state).toEqual(before)
+  })
+
   describe('generateRandomCard', () => {
+    it('generates two-affix rare cards at the low end of the roll', () => {
+      const values = [0, 0.99, 0]
+      const card = generateRandomCard(createStarterState(), () => values.shift() ?? 0)
+
+      expect(card.rarity).toBe('rare')
+      expect(card.affixes).toHaveLength(2)
+    })
+
     it('creates a rare card with distinct, eligible, value-rolled prefixes', () => {
       const state = createStarterState()
       let calls = 0

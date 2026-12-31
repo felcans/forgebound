@@ -1,5 +1,6 @@
 import { AFFIXES } from './affix'
 import { CARD_BASES } from './cardbase'
+import { MAX_CARD_AFFIXES, normalizeCardRarity } from './cardRarity'
 import { CRAFTING_OPERATIONS } from './catalog'
 import type {
   AffixDefinition,
@@ -15,7 +16,7 @@ import type {
 export type { CraftingOperationId } from './types'
 
 export interface CraftingError {
-  code: 'CARD_NOT_FOUND' | 'INSUFFICIENT_CURRENCY' | 'INVALID_OPERATION' | 'INVALID_RARITY' | 'NO_ELIGIBLE_AFFIX' | 'NO_AFFIXES'
+  code: 'CARD_NOT_FOUND' | 'INSUFFICIENT_CURRENCY' | 'INVALID_OPERATION' | 'INVALID_RARITY' | 'NO_ELIGIBLE_AFFIX' | 'NO_AFFIXES' | 'UNKNOWN_AFFIX'
   message: string
 }
 
@@ -41,13 +42,37 @@ const operationRarities: Record<CraftingOperationId, Rarity[]> = {
   revelation: ['magic', 'rare'],
 }
 
+function affixEffectKey(affix: Pick<CardAffix, 'stat' | 'effect'>): string {
+  if (affix.stat !== 'utility') return affix.stat
+  if (affix.effect === 'damage' || affix.effect === 'block') return affix.effect
+  return `utility:${affix.effect}`
+}
+
+function sameAffixEffect(a: Pick<AffixDefinition, 'stat' | 'effect'>, b: Pick<CardAffix, 'stat' | 'effect'>): boolean {
+  return affixEffectKey(a) === affixEffectKey(b)
+}
+
+function getAffixDefinition(affix: CardAffix): AffixDefinition | undefined {
+  const definition = AFFIXES.find((candidate) => candidate.id === affix.definitionId)
+    ?? AFFIXES.find((candidate) => sameAffixEffect(candidate, affix))
+  if (!definition) return undefined
+  return {
+    ...definition,
+    id: affix.definitionId,
+    name: affix.name,
+    type: affix.type,
+    stat: affix.stat,
+    effect: affix.effect,
+  }
+}
+
 function eligibleAffixes(card: CardInstance): AffixDefinition[] {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return []
 
   return AFFIXES.filter((affix) => (
     affix.requiredTags.some((tag) => base.tags.includes(tag))
-    && !card.affixes.some((current) => current.definitionId === affix.id)
+    && !card.affixes.some((current) => sameAffixEffect(affix, current))
   ))
 }
 
@@ -70,14 +95,17 @@ function pick<T>(items: T[], random: RandomSource): T {
   return items[Math.floor(roll(random) * items.length)]
 }
 
+function rollAffixValue(definition: AffixDefinition, random: RandomSource): number {
+  return definition.minValue + Math.floor(roll(random) * (definition.maxValue - definition.minValue + 1))
+}
+
 function makeAffix(definition: AffixDefinition, random: RandomSource): CardAffix {
-  const value = definition.minValue + Math.floor(roll(random) * (definition.maxValue - definition.minValue + 1))
   return {
     definitionId: definition.id,
     name: definition.name,
     type: definition.type,
     stat: definition.stat,
-    value,
+    value: rollAffixValue(definition, random),
     effect: definition.effect,
   }
 }
@@ -101,7 +129,7 @@ function rollAffixSet(
   random: RandomSource,
 ): CardAffix[] {
   const result: CardAffix[] = []
-  for (let index = 0; index < amount; index += 1) {
+  for (let index = 0; index < amount && card.affixes.length + result.length < MAX_CARD_AFFIXES; index += 1) {
     const workingCard = { ...card, affixes: [...card.affixes, ...result] }
     const allowedTypes = getAllowedTypes(workingCard, maxPerType)
     const candidates = eligibleAffixes(workingCard).filter((affix) => allowedTypes.includes(affix.type))
@@ -118,7 +146,7 @@ export function generateRandomCard(state: GameState, random: RandomSource = Math
     ? 0
     : rarity === 'magic'
       ? 1
-      : Math.floor(roll(random) * 3) + 1
+      : 2 + Math.floor(roll(random) * (MAX_CARD_AFFIXES - 1))
   const prefixes: CardAffix[] = []
 
   while (prefixes.length < prefixCount) {
@@ -136,14 +164,14 @@ export function generateRandomCard(state: GameState, random: RandomSource = Math
     idIndex += 1
   }
 
-  return {
+  return normalizeCardRarity({
     id: `generated-card-${idIndex}`,
     baseId: base.id,
     name: base.name,
     rarity,
     itemLevel: base.itemLevel,
     affixes: prefixes,
-  }
+  })
 }
 
 function getOperationReason(card: CardInstance, operationId: CraftingOperationId): string | undefined {
@@ -155,6 +183,9 @@ function getOperationReason(card: CardInstance, operationId: CraftingOperationId
   const available = eligibleAffixes(card)
   if (['annul', 'divine'].includes(operationId) && card.affixes.length === 0) {
     return `${operationName(operationId)} requires at least one modifier.`
+  }
+  if (operationId === 'divine' && card.affixes.some((affix) => !getAffixDefinition(affix))) {
+    return 'This card has a modifier with an unknown effect that cannot be rerolled.'
   }
   if (operationId === 'sterling') {
     if (!card.affixes.some((affix) => affix.type === 'prefix')) {
@@ -173,7 +204,10 @@ function getOperationReason(card: CardInstance, operationId: CraftingOperationId
     }
   }
   if (['augment', 'regal', 'exalt'].includes(operationId)) {
-    const maxPerType = card.rarity === 'magic' ? 1 : 3
+    if (card.affixes.length >= MAX_CARD_AFFIXES) {
+      return `This card already has the maximum of ${MAX_CARD_AFFIXES} modifiers.`
+    }
+    const maxPerType = card.rarity === 'magic' && operationId !== 'regal' ? 1 : 3
     const types = getAllowedTypes(card, maxPerType)
     if (!available.some((affix) => types.includes(affix.type))) {
       return 'This card has no open modifier slots or eligible modifiers.'
@@ -195,7 +229,8 @@ function operationName(operationId: CraftingOperationId): string {
 }
 
 function findCard(state: GameState, cardId: string): CardInstance | undefined {
-  return state.cards.find((card) => card.id === cardId)
+  const card = state.cards.find((candidate) => candidate.id === cardId)
+  return card ? normalizeCardRarity(card) : undefined
 }
 
 export function getCraftingPreview(
@@ -213,16 +248,17 @@ export function getCraftingPreview(
   }
 
   const reason = getOperationReason(card, operationId)
-  const limit = card.rarity === 'magic' ? 1 : card.rarity === 'rare' ? 3 : 1
+  const limit = operationId === 'regal' || card.rarity === 'rare' ? 3 : 1
   let openTypes: AffixType[]
   if (operationId === 'chaos') openTypes = ['prefix', 'suffix']
   else if (operationId === 'sterling') openTypes = ['prefix']
   else if (operationId === 'revelation') openTypes = ['suffix']
+  else if (['augment', 'regal', 'exalt'].includes(operationId) && card.affixes.length >= MAX_CARD_AFFIXES) openTypes = []
   else openTypes = getAllowedTypes(card, limit)
   const applicable = operationId === 'chaos' ? baseEligibleAffixes(card) : eligibleAffixes(card)
   const visibleAffixes = ['annul', 'divine'].includes(operationId)
     ? card.affixes
-      .map((affix) => AFFIXES.find((definition) => definition.id === affix.definitionId))
+      .map(getAffixDefinition)
       .filter((affix): affix is AffixDefinition => affix !== undefined)
     : ['transmute', 'chaos', 'augment', 'regal', 'exalt', 'sterling', 'revelation'].includes(operationId)
       ? applicable.filter((affix) => openTypes.includes(affix.type))
@@ -254,16 +290,15 @@ export function craftCard(
   if (reason) {
     const code = !operationRarities[operationId].includes(card.rarity)
       ? 'INVALID_RARITY'
-      : ['annul', 'divine'].includes(operationId) ? 'NO_AFFIXES' : 'NO_ELIGIBLE_AFFIX'
+      : operationId === 'divine' && card.affixes.length > 0 ? 'UNKNOWN_AFFIX'
+        : ['annul', 'divine'].includes(operationId) ? 'NO_AFFIXES' : 'NO_ELIGIBLE_AFFIX'
     return { ok: false, error: { code, message: reason } }
   }
 
   const nextCard: CardInstance = { ...card, affixes: [...card.affixes] }
   switch (operationId) {
     case 'transmute': {
-      nextCard.rarity = 'magic'
-      const count = 1 + Math.floor(roll(random) * 2)
-      nextCard.affixes = rollAffixSet(nextCard, count, 1, random)
+      nextCard.affixes = rollAffixSet(nextCard, 1, 1, random)
       break
     }
     case 'augment': {
@@ -271,7 +306,6 @@ export function craftCard(
       break
     }
     case 'regal': {
-      nextCard.rarity = 'rare'
       nextCard.affixes = [...nextCard.affixes, ...rollAffixSet(nextCard, 1, 3, random)]
       break
     }
@@ -281,15 +315,15 @@ export function craftCard(
     }
     case 'chaos': {
       nextCard.affixes = []
-      const count = 2 + Math.floor(roll(random) * 3)
+      const count = 2 + Math.floor(roll(random) * (MAX_CARD_AFFIXES - 1))
       nextCard.affixes = rollAffixSet(nextCard, count, 3, random)
       break
     }
     case 'divine': {
       nextCard.affixes = nextCard.affixes.map((affix) => {
-        const definition = AFFIXES.find((candidate) => candidate.id === affix.definitionId)
-        if (!definition) return affix
-        return makeAffix(definition, random)
+        const definition = getAffixDefinition(affix)
+        if (!definition) throw new Error(`Unknown affix effect: ${affix.definitionId}`)
+        return { ...affix, value: rollAffixValue(definition, random) }
       })
       break
     }
@@ -322,17 +356,16 @@ export function craftCard(
 
   const base = CARD_BASES.find((candidate) => candidate.id === nextCard.baseId)
   if (!base) return { ok: false, error: { code: 'CARD_NOT_FOUND', message: 'Card base not found in the catalog.' } }
-  if (['transmute', 'regal', 'sterling', 'revelation'].includes(operationId)) {
-    const prefix = nextCard.affixes.find((affix) => affix.type === 'prefix')
-    const suffix = nextCard.affixes.find((affix) => affix.type === 'suffix')
-    nextCard.name = `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`
-  }
+  const prefix = nextCard.affixes.find((affix) => affix.type === 'prefix')
+  const suffix = nextCard.affixes.find((affix) => affix.type === 'suffix')
+  nextCard.name = `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`
+  const normalizedCard = normalizeCardRarity(nextCard)
 
   const nextState: GameState = {
     ...state,
-    cards: state.cards.map((candidate) => candidate.id === cardId ? nextCard : candidate),
+    cards: state.cards.map((candidate) => candidate.id === cardId ? normalizedCard : candidate),
     currencies: { ...state.currencies, [operation.currencyId]: state.currencies[operation.currencyId] - 1 },
   }
-  return { ok: true, state: nextState, card: nextCard }
+  return { ok: true, state: nextState, card: normalizedCard }
 }
 

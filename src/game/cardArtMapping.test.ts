@@ -132,18 +132,18 @@ describe('cardArtMapping', () => {
     expect(getCardArtClassName(card)).toBe('card-art-panel-1-2')
   })
 
-  it('maps beast/physical spells to bottom-right panel', () => {
+  it('maps summon/physical spells to bottom-right panel', () => {
     const card: CardBaseDefinition = {
       id: 'howlkeepers-call',
       name: 'Chorus of the Wild',
       category: 'Spell',
-      element: 'beast',
+      element: 'summon',
       cost: 2,
       damage: 8,
       block: 0,
       description: 'A distant chorus answers and lends its force to the spell.',
       itemLevel: 3,
-      tags: ['spell', 'beast', 'summon'],
+      tags: ['spell', 'minion', 'summon'],
     }
     expect(getCardArtClassName(card)).toBe('card-art-panel-2-2')
   })

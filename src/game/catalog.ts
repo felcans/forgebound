@@ -20,23 +20,23 @@ export const STARTER_STATE: GameState = {
     {
       id: 'card-stormlance',
       baseId: 'storm-lance',
-      name: 'Thunder-marked Skybreak Spear',
+      name: 'Star-sighted Skybreak Spear',
       rarity: 'magic',
       itemLevel: 2,
       affixes: [
-        { definitionId: 'storm-touched', name: 'Thunder-marked', type: 'prefix', stat: 'damage', value: 3 },
+        { definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 },
       ],
     },
     {
       id: 'card-ashen-ward',
       baseId: 'ashen-ward',
-      name: 'Bronze-tempered Runes of the Last Bastion of the Pillared Gate',
+      name: 'Bronze-tempered Runes of the Last Bastion of the Guarding Star',
       rarity: 'rare',
       itemLevel: 2,
       affixes: [
         { definitionId: 'tempered', name: 'Bronze-tempered', type: 'prefix', stat: 'block', value: 2 },
-        { definitionId: 'of-the-bulwark', name: 'of the Pillared Gate', type: 'suffix', stat: 'block', value: 3 },
-        { definitionId: 'of-stillness', name: 'of the Stillwater Veil', type: 'suffix', stat: 'block', value: 1 },
+        { definitionId: 'of-the-last-lantern', name: 'of the Guarding Star', type: 'suffix', stat: 'utility', value: 3, effect: 'block-if-no-block' },
+        { definitionId: 'of-the-long-watch', name: 'of the Unbroken Vigil', type: 'suffix', stat: 'utility', value: 1, effect: 'heal-per-card-played' },
       ],
     },
     { id: 'card-cinderhook', baseId: 'cinderhook', name: 'Cinderwake Hook', rarity: 'normal', itemLevel: 2, affixes: [] },
