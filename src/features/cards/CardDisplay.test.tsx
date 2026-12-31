@@ -9,19 +9,87 @@ const base = CARD_BASES.find((candidate) => candidate.id === 'iron-focus')!
 const card = createStarterState().cards[0]
 
 describe('CardDisplay stats', () => {
+  it('displays Incinerate rolled damage and its bonus from the combat deck', () => {
+    const incinerate = CARD_BASES.find((candidate) => candidate.id === 'incinerate')!
+    const incinerateCard = {
+      ...card,
+      baseId: incinerate.id,
+      baseDamage: 2,
+      affixes: [{ definitionId: 'keen', name: 'Star-sighted', type: 'prefix' as const, stat: 'damage' as const, value: 3 }],
+    }
+    const kindled: CardAffix = {
+      definitionId: 'kindled', name: 'Kindled', type: 'prefix', stat: 'utility', value: 1, effect: 'kindled',
+    }
+    const deck = [
+      incinerateCard,
+      { ...card, id: 'kindled-1', affixes: [kindled] },
+      { ...card, id: 'kindled-2', affixes: [kindled] },
+    ]
+
+    const html = renderToStaticMarkup(<CardDisplay base={incinerate} card={incinerateCard} deck={deck} />)
+
+    expect(html).toContain('Deal 2 fire damage.')
+    expect(html).toContain('Deal 2 extra damage for each Kindled card in your deck.')
+    expect(html).toMatch(/aria-label="Attack 9"[^]*?<b>9<\/b>/)
+  })
+
+  it('shows the damage range for an unowned Incinerate base preview', () => {
+    const incinerate = CARD_BASES.find((candidate) => candidate.id === 'incinerate')!
+    const preview = { ...card, baseId: incinerate.id, baseDamage: 1, affixes: [] }
+    const html = renderToStaticMarkup(<CardDisplay base={incinerate} card={preview} basePreview />)
+
+    expect(html).toContain('Deal 1 to 3 fire damage.')
+    expect(html).toMatch(/aria-label="Attack 1 to 3"[^]*?<b>1–3<\/b>/)
+  })
+
+  it.each(['fire', 'ice', 'lightning', 'summon', 'physical'] as const)(
+    'applies the %s element color class to the element label',
+    (element) => {
+      const html = renderToStaticMarkup(<CardDisplay base={{ ...base, element, category: 'Attack' }} card={card} />)
+
+      expect(html).toContain(`<span class="element-${element}">${element}</span> · Attack`)
+    },
+  )
+
+  it.each(['Defense', 'Utility'] as const)('hides the element for %s cards', (category) => {
+    const html = renderToStaticMarkup(<CardDisplay base={{ ...base, category, element: 'physical' }} card={card} />)
+
+    expect(html).toContain(`<span class="element-label">${category}</span>`)
+    expect(html).not.toContain('class="element-physical"')
+  })
+
+  it('keeps the element for spells and hides the base description', () => {
+    const spell = { ...base, category: 'Spell' as const, element: 'physical' as const }
+    const html = renderToStaticMarkup(<CardDisplay base={spell} card={card} />)
+
+    expect(html).toContain('<span class="element-physical">physical</span> · Spell')
+    expect(html).not.toContain(spell.description)
+    expect(html).toContain(spell.name)
+    expect(html).toContain('Draw 1 card.')
+  })
+
   it('displays base values separately from the combined damage and block totals', () => {
     const affixes: CardAffix[] = [
       { definitionId: 'damage', name: 'Damage', type: 'prefix', stat: 'damage', value: 3 },
       { definitionId: 'block', name: 'Block', type: 'suffix', stat: 'block', value: 3 },
     ]
     const html = renderToStaticMarkup(
-      <CardDisplay base={{ ...base, damage: 14, block: 14 }} card={{ ...card, affixes }} />,
+      <CardDisplay base={{ ...base, element: 'physical', damage: 14, block: 14 }} card={{ ...card, affixes }} />,
     )
 
     expect(html).toContain('Deal 14 physical damage.')
     expect(html).toContain('Gain 14 block.')
     expect(html).toMatch(/aria-label="Attack 17"[^]*?<b>17<\/b>/)
     expect(html).toMatch(/aria-label="Block 17"[^]*?<b>17<\/b>/)
+  })
+
+  it('renders elementless cards without an element class or damage label', () => {
+    const html = renderToStaticMarkup(<CardDisplay base={{ ...base, damage: 4 }} card={card} />)
+
+    expect(html).toContain('<span class="element-label">Utility</span>')
+    expect(html).toContain('Deal 4 damage.')
+    expect(html).not.toContain('art-null')
+    expect(html).not.toContain('element-null')
   })
 
   it('does not count the same modifier twice when displaying an existing base', () => {

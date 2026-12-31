@@ -24,7 +24,7 @@ function cardForBase(baseId: string, id: string): CardInstance {
 }
 
 describe('deck composition', () => {
-  it('creates a premade deck with five Attack and five Defense cards from inventory', () => {
+  it('creates a complete premade deck with five attacks, four defenses, and one utility', () => {
     const inventory = createStarterState().cards
     const deck = createStarterDeck(inventory, 'starter-deck', 'Starter Deck', '2026-12-21T00:00:00.000Z')
     const validation = validateDeck(deck, inventory)
@@ -41,10 +41,11 @@ describe('deck composition', () => {
       CARD_BASES.find((base) => base.id === inventory.find((card) => card.id === cardId)?.baseId)?.category
     ))
     expect(categories.filter((category) => category === 'Attack')).toHaveLength(5)
-    expect(categories.filter((category) => category === 'Defense')).toHaveLength(5)
+    expect(categories.filter((category) => category === 'Defense')).toHaveLength(4)
+    expect(categories.filter((category) => category === 'Utility')).toHaveLength(1)
   })
 
-  it('leaves premade slots open when the inventory lacks Attack or Defense cards', () => {
+  it('uses utility cards in defensive slots and leaves missing slots open', () => {
     const inventory = [
       cardForBase('ember-strike', 'attack'),
       cardForBase('wild-call', 'spell'),
@@ -55,12 +56,25 @@ describe('deck composition', () => {
 
     expect(deck.cardIds[0]).toBe('attack')
     expect(deck.cardIds[5]).toBe('defense')
+    expect(deck.cardIds[6]).toBe('utility')
     expect(validateDeck(deck, inventory)).toMatchObject({
       isValid: false,
       offensiveCount: 1,
-      defensiveCount: 1,
-      emptySlots: 8,
+      defensiveCount: 2,
+      emptySlots: 7,
     })
+  })
+
+  it('prefers defense cards over utility when enough defenses are available', () => {
+    const inventory = [
+      cardForBase('iron-focus', 'utility'),
+      ...Array.from({ length: 5 }, (_, index) => cardForBase('frost-wall', `defense-${index}`)),
+    ]
+    const deck = createStarterDeck(inventory, 'starter-deck', 'Starter Deck', '2026-12-21T00:00:00.000Z')
+
+    expect(deck.cardIds.slice(5)).toEqual([
+      'defense-0', 'defense-1', 'defense-2', 'defense-3', 'defense-4',
+    ])
   })
 
   it('allows Spell and Utility cards in their matching slot groups', () => {

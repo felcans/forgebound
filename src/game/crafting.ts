@@ -6,6 +6,7 @@ import type {
   AffixDefinition,
   AffixType,
   CardAffix,
+  CardBaseDefinition,
   CardInstance,
   CraftingOperationId,
   GameState,
@@ -66,12 +67,17 @@ function getAffixDefinition(affix: CardAffix): AffixDefinition | undefined {
   }
 }
 
+function matchesBase(affix: AffixDefinition, base: CardBaseDefinition): boolean {
+  return (!affix.requiredElement || affix.requiredElement === base.element)
+    && affix.requiredTags.some((tag) => base.tags.includes(tag))
+}
+
 function eligibleAffixes(card: CardInstance): AffixDefinition[] {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return []
 
   return AFFIXES.filter((affix) => (
-    affix.requiredTags.some((tag) => base.tags.includes(tag))
+    matchesBase(affix, base)
     && !card.affixes.some((current) => sameAffixEffect(affix, current))
   ))
 }
@@ -79,7 +85,7 @@ function eligibleAffixes(card: CardInstance): AffixDefinition[] {
 function baseEligibleAffixes(card: CardInstance): AffixDefinition[] {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return []
-  return AFFIXES.filter((affix) => affix.requiredTags.some((tag) => base.tags.includes(tag)))
+  return AFFIXES.filter((affix) => matchesBase(affix, base))
 }
 
 function roll(random: RandomSource): number {
@@ -152,13 +158,29 @@ export function generateRandomCard(state: GameState, random: RandomSource = Math
   while (prefixes.length < prefixCount) {
     const candidates = AFFIXES.filter((affix) => (
       affix.type === 'prefix'
-      && affix.requiredTags.some((tag) => base.tags.includes(tag))
+      && matchesBase(affix, base)
       && !prefixes.some((prefix) => prefix.definitionId === affix.id)
     ))
     if (candidates.length === 0) break
     prefixes.push(makeAffix(pick(candidates, random), random))
   }
 
+  return makeCard(state, base, rarity, prefixes, random)
+}
+
+export function generateBaseCard(state: GameState, baseId: string, random: RandomSource = Math.random): CardInstance {
+  const base = CARD_BASES.find((candidate) => candidate.id === baseId)
+  if (!base) throw new Error(`Unknown card base "${baseId}".`)
+  return makeCard(state, base, 'normal', [], random)
+}
+
+function makeCard(
+  state: GameState,
+  base: CardBaseDefinition,
+  rarity: Rarity,
+  affixes: CardAffix[],
+  random: RandomSource,
+): CardInstance {
   let idIndex = state.cards.length + 1
   while (state.cards.some((card) => card.id === `generated-card-${idIndex}`)) {
     idIndex += 1
@@ -170,7 +192,11 @@ export function generateRandomCard(state: GameState, random: RandomSource = Math
     name: base.name,
     rarity,
     itemLevel: base.itemLevel,
-    affixes: prefixes,
+    affixes,
+    ...(base.damageRange && {
+      baseDamage: base.damageRange.minValue
+        + Math.floor(roll(random) * (base.damageRange.maxValue - base.damageRange.minValue + 1)),
+    }),
   })
 }
 

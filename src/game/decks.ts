@@ -35,7 +35,10 @@ export function createStarterDeck(
   updatedAt: string,
 ): DeckDefinition {
   const offensiveCards = inventory.filter((card) => cardBasesById.get(card.baseId)?.category === 'Attack')
-  const defensiveCards = inventory.filter((card) => cardBasesById.get(card.baseId)?.category === 'Defense')
+  const defensiveCards = [
+    ...inventory.filter((card) => cardBasesById.get(card.baseId)?.category === 'Defense'),
+    ...inventory.filter((card) => cardBasesById.get(card.baseId)?.category === 'Utility'),
+  ]
   const cardIds = [
     ...offensiveCards.slice(0, OFFENSIVE_SLOT_COUNT).map((card) => card.id),
     ...Array<string | null>(Math.max(0, OFFENSIVE_SLOT_COUNT - offensiveCards.length)).fill(null),

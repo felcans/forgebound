@@ -1,5 +1,5 @@
 import { createStarterState } from '../game/catalog'
-import { craftCard, generateRandomCard, type CraftResult, type CraftingOperationId } from '../game/crafting'
+import { craftCard, generateBaseCard, generateRandomCard, type CraftResult, type CraftingOperationId } from '../game/crafting'
 import type { CardInstance, GameState, RandomSource } from '../game/types'
 import type { GameRepository } from './GameRepository'
 
@@ -33,9 +33,30 @@ export class GameService {
   generateRandomCard(): { state: GameState; card: CardInstance } {
     const state = this.repository.load()
     const card = generateRandomCard(state, this.random)
+    return this.addToCollection(state, card)
+  }
+
+  addBaseCard(baseId: string): { state: GameState; card: CardInstance } {
+    const state = this.repository.load()
+    const card = generateBaseCard(state, baseId, this.random)
+    return this.addToCollection(state, card)
+  }
+
+  private addToCollection(state: GameState, card: CardInstance): { state: GameState; card: CardInstance } {
     const nextState = { ...state, cards: [...state.cards, card] }
     this.repository.save(nextState)
     return { state: nextState, card }
+  }
+
+  resetCraftingMaterials(): GameState {
+    const state = this.repository.load()
+    const currencies = Object.keys(state.currencies).reduce(
+      (amounts, currency) => ({ ...amounts, [currency]: 100 }),
+      state.currencies,
+    )
+    const nextState = { ...state, currencies }
+    this.repository.save(nextState)
+    return nextState
   }
 
   reset(): GameState {

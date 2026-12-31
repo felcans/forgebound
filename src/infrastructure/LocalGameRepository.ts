@@ -3,7 +3,7 @@ import { AFFIXES } from '../game/affix'
 import { CARD_BASES } from '../game/cardbase'
 import { normalizeCardRarity } from '../game/cardRarity'
 import type { GameRepository } from '../application/GameRepository'
-import type { GameState } from '../game/types'
+import type { CardInstance, GameState } from '../game/types'
 
 const STORAGE_KEY = 'forgebound.game-state.v1'
 
@@ -92,5 +92,14 @@ function isGameState(value: unknown): value is GameState {
     && ['normal', 'magic', 'rare', 'unique', 'legendary', 'mythic'].includes(card.rarity)
     && Number.isInteger(card.itemLevel)
     && Array.isArray(card.affixes)
+    && hasValidBaseDamage(card)
   ))
+}
+
+function hasValidBaseDamage(card: CardInstance): boolean {
+  const range = CARD_BASES.find((base) => base.id === card.baseId)?.damageRange
+  if (card.baseDamage === undefined) return !range
+  return Number.isInteger(card.baseDamage)
+    && card.baseDamage >= (range?.minValue ?? 0)
+    && (!range || card.baseDamage <= range.maxValue)
 }

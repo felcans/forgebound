@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { CARD_BASES } from '../../game/cardbase'
 import {
   describeEnemyIntent,
+  getCombatDeck,
   getCardTargeting,
   getLegalTargetEnemyIds,
   getModifiedCardStats,
@@ -33,6 +34,7 @@ function CombatScreen({
   const map = getMapDefinition(run.mapId)
   const encounter = map.encounters[run.encounterIndex]
   const combat = run.combat
+  const combatDeck = getCombatDeck(combat)
   const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active'
   const [isCombatLogOpen, setIsCombatLogOpen] = useState(false)
   const [interactionState, setInteraction] = useState<CardInteractionState>({ status: 'idle' })
@@ -358,6 +360,7 @@ function CombatScreen({
                         <CardDisplay
                           card={card}
                           base={base}
+                          deck={combatDeck}
                           isSelected={isSelected}
                           onSelect={!isDisabled ? () => selectOrPlayCard(card) : undefined}
                         />

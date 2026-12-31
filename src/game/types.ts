@@ -24,9 +24,12 @@ export type UtilityAffixEffect =
   | 'damage'
   | 'damage-per-card-played'
   | 'reduce-next-cost'
+  | 'additional-burn'
+  | 'kindled'
 export type CardBaseAffix =
   | { type: 'damage' }
   | { type: 'block' }
+  | { type: 'damage-per-kindled'; value: number }
   | { type: 'utility'; effect: UtilityAffixEffect; value: number }
 export type CurrencyId =
   | 'transmutation'
@@ -51,10 +54,12 @@ export interface CardBaseDefinition {
   id: string
   name: string
   category: CardCategory
-  element: Element
+  element: Element | null
   targeting?: CardTargeting
   cost: number
   damage: number
+  damageRange?: { minValue: number; maxValue: number }
+  damagePerKindled?: number
   block: number
   baseAffixes?: CardBaseAffix[]
   description: string
@@ -71,6 +76,7 @@ export interface AffixDefinition {
   minValue: number
   maxValue: number
   requiredTags: string[]
+  requiredElement?: Element
   effect?: UtilityAffixEffect
 }
 
@@ -90,6 +96,7 @@ export interface CardInstance {
   rarity: Rarity
   itemLevel: number
   affixes: CardAffix[]
+  baseDamage?: number
 }
 
 export interface DeckDefinition {

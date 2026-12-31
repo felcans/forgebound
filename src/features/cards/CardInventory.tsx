@@ -18,9 +18,10 @@ const affixNameById = new Map(AFFIXES.map((affix) => [affix.id, affix.name]))
 
 interface CardInventoryProps {
   onSelectionChange?: () => void
+  onAddBaseCard?: (baseId: string) => void
 }
 
-function CardInventory({ onSelectionChange }: CardInventoryProps) {
+function CardInventory({ onSelectionChange, onAddBaseCard }: CardInventoryProps) {
   const cards = useGameStore((state) => state.cardSnapshot)
   const selectedCardId = useGameStore((state) => state.selectedCardId)
   const selectedBaseId = useGameStore((state) => state.selectedBaseId)
@@ -116,7 +117,7 @@ function CardInventory({ onSelectionChange }: CardInventoryProps) {
                   </span>
                   <span className="inventory-base-copy">
                     <strong>{base.name}</strong>
-                    <small>{base.category} · {base.element}</small>
+                    <small>{base.category}{base.element && ` · ${base.element}`}</small>
                   </span>
                   <span className="inventory-base-count">{baseCards.length}</span>
                 </button>
@@ -137,6 +138,17 @@ function CardInventory({ onSelectionChange }: CardInventoryProps) {
               {' '}
               {(selectedBaseBucket?.visibleCards.length ?? 0) === 1 ? 'CARD' : 'CARDS'}
             </small>
+            {onAddBaseCard && selectedBase && (
+              <button
+                type="button"
+                className="inventory-add-base-button"
+                aria-label={`Add ${selectedBase.name} to collection`}
+                title={`Add ${selectedBase.name} to collection`}
+                onClick={() => onAddBaseCard(selectedBase.id)}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            )}
           </div>
           {selectedBaseBucket?.visibleCards.length ? (
             <div className="inventory-variants">

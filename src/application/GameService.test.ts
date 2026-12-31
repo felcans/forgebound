@@ -63,6 +63,98 @@ describe('GameService local persistence', () => {
     expect(persistedState.cards[persistedState.cards.length - 1]).toEqual(result.card)
   })
 
+  it('adds unique unmodified cards of the selected base with their own rolls', () => {
+    const storage = new MemoryStorage()
+    const repository = new LocalGameRepository(storage)
+    const rolls = [0.5, 0.999]
+    const service = new GameService(repository, () => {
+      const value = rolls.shift()
+      if (value === undefined) throw new Error('Unexpected random roll.')
+      return value
+    })
+    const before = service.getState()
+
+    const first = service.addBaseCard('incinerate')
+    const second = service.addBaseCard('incinerate')
+
+    expect(first.card).toMatchObject({
+      baseId: 'incinerate', name: 'Incinerate', rarity: 'normal', affixes: [], baseDamage: 2,
+    })
+    expect(second.card).toMatchObject({ baseId: 'incinerate', rarity: 'normal', affixes: [], baseDamage: 3 })
+    expect(first.card.id).not.toBe(second.card.id)
+    expect(second.state.cards).toEqual([...before.cards, first.card, second.card])
+    expect(second.state.currencies).toEqual(before.currencies)
+    expect(repository.load()).toEqual(second.state)
+  })
+
+  it('does not save a card for an unknown base', () => {
+    const storage = new MemoryStorage()
+    const service = new GameService(new LocalGameRepository(storage))
+    const before = service.getState()
+    const serialized = storage.getItem('forgebound.game-state.v1')
+
+    expect(() => service.addBaseCard('missing-base')).toThrow('Unknown card base "missing-base".')
+    expect(storage.getItem('forgebound.game-state.v1')).toBe(serialized)
+    expect(service.getState()).toEqual(before)
+  })
+
+  it('persists Incinerate rolled damage through crafting and reloads', () => {
+    const storage = new MemoryStorage()
+    const repository = new LocalGameRepository(storage)
+    const baseIndex = CARD_BASES.findIndex((base) => base.id === 'incinerate')
+    const values = [(baseIndex + 0.5) / CARD_BASES.length, 0, 0.5]
+    const service = new GameService(repository, () => {
+      const value = values.shift()
+      if (value === undefined) throw new Error('Unexpected random roll.')
+      return value
+    })
+    const generated = service.generateRandomCard().card
+    expect(generated).toMatchObject({ baseId: 'incinerate', baseDamage: 2 })
+    expect(repository.load().cards.find((card) => card.id === generated.id)?.baseDamage).toBe(2)
+
+    const crafted = new GameService(repository, () => 0).craft(generated.id, 'transmute')
+    expect(crafted.ok).toBe(true)
+    expect(repository.load().cards.find((card) => card.id === generated.id)?.baseDamage).toBe(2)
+  })
+
+  it.each([undefined, 0, 4, 1.5])('rejects invalid saved Incinerate rolls without overwriting them', (baseDamage) => {
+    const storage = new MemoryStorage()
+    const state = createStarterState()
+    state.cards.push({
+      id: 'invalid-incinerate',
+      baseId: 'incinerate',
+      name: 'Incinerate',
+      rarity: 'normal',
+      itemLevel: 1,
+      affixes: [],
+      baseDamage,
+    })
+    const serialized = JSON.stringify(state)
+    storage.setItem('forgebound.game-state.v1', serialized)
+
+    expect(() => new LocalGameRepository(storage).load()).toThrow(/unsupported shape/)
+    expect(storage.getItem('forgebound.game-state.v1')).toBe(serialized)
+  })
+
+  it('resets every crafting material to 100 without changing cards or decks', () => {
+    const storage = new MemoryStorage()
+    const repository = new LocalGameRepository(storage)
+    const state = createStarterState()
+    state.currencies.transmutation = 0
+    state.currencies.augmentation = 500
+    repository.save(state)
+    storage.setItem('forgebound.decks.v1', 'unchanged decks')
+
+    const result = new GameService(repository).resetCraftingMaterials()
+    const expectedCurrencies = Object.fromEntries(
+      Object.keys(state.currencies).map((currency) => [currency, 100]),
+    )
+
+    expect(result).toEqual({ ...state, currencies: expectedCurrencies })
+    expect(repository.load()).toEqual(result)
+    expect(storage.getItem('forgebound.decks.v1')).toBe('unchanged decks')
+  })
+
   it('loads legendary and mythic card rarities from saved state', () => {
     const storage = new MemoryStorage()
     const state = createStarterState()
@@ -123,8 +215,8 @@ describe('GameService local persistence', () => {
   it('preserves removed legacy affixes and their values when loading saved cards', () => {
     const storage = new MemoryStorage()
     const state = createStarterState()
-    const card = state.cards.find((candidate) => candidate.id === 'card-stormlance')!
-    card.name = 'Thunder-marked Skybreak Spear'
+    const card = state.cards.find((candidate) => candidate.id === 'card-star-cinderhook')!
+    card.name = 'Thunder-marked Cinderwake Hook'
     card.affixes = [
       { definitionId: 'storm-touched', name: 'Thunder-marked', type: 'prefix', stat: 'damage', value: 4 },
     ]
@@ -137,29 +229,45 @@ describe('GameService local persistence', () => {
       .find((candidate: { id: string }) => candidate.id === card.id).affixes).toEqual(card.affixes)
   })
 
-  it('restores five attack cards and five defense cards', () => {
+  it('persists fire affix values and the Kindled marker', () => {
+    const storage = new MemoryStorage()
+    const repository = new LocalGameRepository(storage)
+    const state = createStarterState()
+    const card = state.cards.find((candidate) => candidate.id === 'card-cinderbrand')!
+    card.rarity = 'rare'
+    card.affixes = [
+      { definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix', stat: 'utility', value: 3, effect: 'additional-burn' },
+      { definitionId: 'kindled', name: 'Kindled', type: 'prefix', stat: 'utility', value: 1, effect: 'kindled' },
+    ]
+    repository.save(state)
+
+    expect(repository.load().cards.find((candidate) => candidate.id === card.id)?.affixes).toEqual(card.affixes)
+  })
+
+  it('restores five fire attacks, four defenses, and one utility card', () => {
     const storage = new MemoryStorage()
     const service = new GameService(new LocalGameRepository(storage))
 
     const restoredState = service.reset()
-    const categories = restoredState.cards.map(
-      (card) => CARD_BASES.find((base) => base.id === card.baseId)?.category,
+    const bases = restoredState.cards.map(
+      (card) => CARD_BASES.find((base) => base.id === card.baseId),
     )
     const persistedState = JSON.parse(storage.getItem('forgebound.game-state.v1') ?? 'null')
 
     expect(restoredState.cards).toHaveLength(10)
-    expect(categories.filter((category) => category === 'Attack')).toHaveLength(5)
-    expect(categories.filter((category) => category === 'Defense')).toHaveLength(5)
-    expect(categories.every((category) => category === 'Attack' || category === 'Defense')).toBe(true)
+    expect(bases.filter((base) => base?.category === 'Attack' && base.element === 'fire')).toHaveLength(5)
+    expect(bases.filter((base) => base?.category === 'Defense' && base.element === null)).toHaveLength(4)
+    expect(bases.filter((base) => base?.category === 'Utility' && base.element === null)).toHaveLength(1)
+    expect(new Set(restoredState.cards.map((card) => card.id)).size).toBe(10)
     expect(persistedState.cards).toEqual(restoredState.cards)
   })
 
   it('refreshes saved card and affix names from their current definitions', () => {
     const storage = new MemoryStorage()
     const state = createStarterState()
-    const stormCard = state.cards.find((card) => card.id === 'card-stormlance')!
-    stormCard.name = 'Storm-touched Stormlance'
-    stormCard.affixes[0].name = 'Storm-touched'
+    const fireCard = state.cards.find((card) => card.id === 'card-star-cinderhook')!
+    fireCard.name = 'Storm-touched Cinderhook'
+    fireCard.affixes[0].name = 'Storm-touched'
     const wardCard = state.cards.find((card) => card.id === 'card-ashen-ward')!
     wardCard.name = 'Ashen Ward'
     wardCard.affixes[0].name = 'Tempered'
@@ -169,8 +277,8 @@ describe('GameService local persistence', () => {
 
     const refreshedState = new LocalGameRepository(storage).load()
 
-    expect(refreshedState.cards.find((card) => card.id === 'card-stormlance')).toMatchObject({
-      name: 'Star-sighted Skybreak Spear',
+    expect(refreshedState.cards.find((card) => card.id === 'card-star-cinderhook')).toMatchObject({
+      name: 'Star-sighted Cinderwake Hook',
       affixes: [{ name: 'Star-sighted' }],
     })
     expect(refreshedState.cards.find((card) => card.id === 'card-ashen-ward')).toMatchObject({

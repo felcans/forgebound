@@ -18,7 +18,7 @@ export function createCardTexture(
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Unable to create the 3D card artwork canvas.')
 
-  const accent = ELEMENT_ACCENTS[base.element]
+  const accent = base.element ? ELEMENT_ACCENTS[base.element] : visual.accentColor
   const background = context.createLinearGradient(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT)
   background.addColorStop(0, '#172238')
   background.addColorStop(0.52, '#10192a')
@@ -77,7 +77,10 @@ function drawHeading(
   context.fillStyle = visual.accentColor
   context.font = '15px "Segoe UI", Arial, sans-serif'
   context.letterSpacing = '3px'
-  context.fillText(`${base.category.toUpperCase()}  ·  ${base.element.toUpperCase()}`, TEXTURE_WIDTH / 2, 148)
+  const heading = base.element
+    ? `${base.category.toUpperCase()}  ·  ${base.element.toUpperCase()}`
+    : base.category.toUpperCase()
+  context.fillText(heading, TEXTURE_WIDTH / 2, 148)
   context.letterSpacing = '0px'
 
   context.textAlign = 'right'

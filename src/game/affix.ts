@@ -14,6 +14,8 @@ export const AFFIXES: AffixDefinition[] = [
   { id: 'second-wind', name: 'Heart-renewing', type: 'prefix', stat: 'utility', tier: 1, minValue: 3, maxValue: 3, requiredTags: ['defense', 'minion'], effect: 'heal-if-low-health' },
   { id: 'storm-cycle', name: 'Storm-circling', type: 'prefix', stat: 'utility', tier: 1, minValue: 1, maxValue: 1, requiredTags: ['lightning', 'attack'], effect: 'energy-per-card-played' },
   { id: 'deep-reserve', name: 'Archive-echoing', type: 'prefix', stat: 'utility', tier: 1, minValue: 1, maxValue: 1, requiredTags: ['utility', 'spell'], effect: 'draw-per-card-played' },
+  { id: 'ember-fed', name: 'Ember-fed', type: 'prefix', stat: 'utility', tier: 1, minValue: 1, maxValue: 3, requiredTags: ['fire'], requiredElement: 'fire', effect: 'additional-burn' },
+  { id: 'kindled', name: 'Kindled', type: 'prefix', stat: 'utility', tier: 1, minValue: 1, maxValue: 1, requiredTags: ['fire'], requiredElement: 'fire', effect: 'kindled' },
   { id: 'of-efficiency', name: 'of the Unspent Hour', type: 'suffix', stat: 'cost', tier: 1, minValue: -1, maxValue: -1, requiredTags: ['utility', 'spell', 'ice', 'blade', 'attack'] },
   { id: 'of-the-hollow-march', name: 'of the Hollow Procession', type: 'suffix', stat: 'utility', tier: 1, minValue: 1, maxValue: 1, requiredTags: ['minion', 'summon'], effect: 'draw-if-empty-hand' },
   { id: 'of-the-last-lantern', name: 'of the Guarding Star', type: 'suffix', stat: 'utility', tier: 1, minValue: 3, maxValue: 3, requiredTags: ['defense', 'ward'], effect: 'block-if-no-block' },

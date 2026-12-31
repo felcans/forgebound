@@ -18,9 +18,9 @@ export const STARTER_STATE: GameState = {
     { id: 'card-cinderbrand', baseId: 'ember-strike', name: 'Dawnglint Cut', rarity: 'normal', itemLevel: 1, affixes: [] },
     { id: 'card-rimeguard', baseId: 'frost-wall', name: 'Veil of Rime', rarity: 'normal', itemLevel: 1, affixes: [] },
     {
-      id: 'card-stormlance',
-      baseId: 'storm-lance',
-      name: 'Star-sighted Skybreak Spear',
+      id: 'card-star-cinderhook',
+      baseId: 'cinderhook',
+      name: 'Star-sighted Cinderwake Hook',
       rarity: 'magic',
       itemLevel: 2,
       affixes: [
@@ -41,10 +41,10 @@ export const STARTER_STATE: GameState = {
     },
     { id: 'card-cinderhook', baseId: 'cinderhook', name: 'Cinderwake Hook', rarity: 'normal', itemLevel: 2, affixes: [] },
     { id: 'card-kiln-rhythm', baseId: 'kiln-rhythm', name: 'Furnace Cadence', rarity: 'normal', itemLevel: 4, affixes: [] },
-    { id: 'card-rime-needle', baseId: 'rime-needle', name: 'Rimeglass Needle', rarity: 'normal', itemLevel: 2, affixes: [] },
+    { id: 'card-ember-strike-2', baseId: 'ember-strike', name: 'Dawnglint Cut', rarity: 'normal', itemLevel: 1, affixes: [] },
     { id: 'card-sootveil-guard', baseId: 'sootveil-guard', name: 'Cinderveil Mantle', rarity: 'normal', itemLevel: 2, affixes: [] },
     { id: 'card-hearthglass-mantle', baseId: 'hearthglass-mantle', name: 'Hearthglass Aegis', rarity: 'normal', itemLevel: 5, affixes: [] },
-    { id: 'card-sleetshell', baseId: 'sleetshell', name: 'Sleetglass Carapace', rarity: 'normal', itemLevel: 2, affixes: [] },
+    { id: 'card-iron-focus', baseId: 'iron-focus', name: 'Stillhand Discipline', rarity: 'normal', itemLevel: 1, affixes: [] },
   ],
   currencies: {
     transmutation: 55,

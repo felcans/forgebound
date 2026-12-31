@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CARD_BASES } from '../../game/cardbase'
 import { CRAFTING_OPERATIONS } from '../../game/catalog'
 import { DeckService } from '../../application/DeckService'
@@ -41,6 +41,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
   const selectGlobalCard = useGameStore((state) => state.selectCard)
   const setCardSnapshot = useGameStore((state) => state.setCardSnapshot)
   const setInventoryQuery = useGameStore((state) => state.setInventoryQuery)
+  const inventoryQuery = useGameStore((state) => state.inventoryQuery)
   const repository = useMemo(() => new LocalGameRepository(window.localStorage), [])
   const service = useMemo(() => new GameService(repository), [repository])
   const deckService = useMemo(() => new DeckService(
@@ -52,6 +53,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
     useState<CraftingOperationId>('transmute')
   const [notice, setNotice] = useState('')
   const [previewCard, setPreviewCard] = useState<CardInstance | null>(null)
+  const utilitiesMenu = useRef<HTMLDetailsElement>(null)
   const selectedCard = globalSelectedCardId
     ? game.cards.find((card) => card.id === globalSelectedCardId)
     : undefined
@@ -63,6 +65,12 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
     : undefined
 
   useEffect(() => setCardSnapshot(game.cards), [game.cards, setCardSnapshot])
+
+  function closeUtilitiesMenu() {
+    if (!utilitiesMenu.current) return
+    utilitiesMenu.current.open = false
+    utilitiesMenu.current.querySelector('summary')?.focus()
+  }
 
   function performCraft() {
     if (!selectedCard) return
@@ -104,6 +112,20 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
     setPreviewCard(null)
     setInventoryQuery('')
     setNotice(`${result.card.name} generated and added to your stash.`)
+    closeUtilitiesMenu()
+  }
+
+  function addBaseCard(baseId: string) {
+    const result = service.addBaseCard(baseId)
+    setGame(result.state)
+    setCardSnapshot(result.state.cards)
+    selectGlobalCard(result.card.id)
+    setSelectedOperation('transmute')
+    setPreviewCard(null)
+    if (!result.card.name.toLowerCase().includes(inventoryQuery.trim().toLowerCase())) {
+      setInventoryQuery('')
+    }
+    setNotice(`${result.card.name} added to your stash.`)
   }
 
   function resetCollection() {
@@ -122,6 +144,13 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
         ? `Starter collection restored, but the premade deck could not be refreshed: ${error.message}`
         : 'Starter collection restored, but the premade deck could not be refreshed.')
     }
+    closeUtilitiesMenu()
+  }
+
+  function resetCraftingMaterials() {
+    setGame(service.resetCraftingMaterials())
+    setNotice('All crafting materials have been reset to 100.')
+    closeUtilitiesMenu()
   }
 
   return (
@@ -132,9 +161,6 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
           <span>FORGE<span className="wordmark-light">BOUND</span></span>
         </button>
         <div className="header-location"><span className="location-dot" /> THE ASHEN FORGE</div>
-        <button className="reset-button" onClick={resetCollection} title="Restore your starting cards and currencies">
-          Restore starter collection
-        </button>
       </header>
 
       <section className="forge-intro">
@@ -143,13 +169,27 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
           <h1>The Forge</h1>
           <p>Choose a card, choose its fate.</p>
         </div>
-        <button type="button" className="generate-card-button" onClick={addRandomCard}>
-          <span aria-hidden="true">✧</span> Generate random card
-        </button>
+        {import.meta.env.DEV && (
+          <details className="forge-utilities" ref={utilitiesMenu}>
+            <summary className="forge-utilities-toggle">
+              <span aria-hidden="true">✧</span> Dev utilities
+            </summary>
+            <div className="forge-utilities-options">
+              <button type="button" onClick={addRandomCard}>Generate random card</button>
+              <button type="button" onClick={resetCollection} title="Restore your starting cards and currencies">
+                Restore starter collection
+              </button>
+              <button type="button" onClick={resetCraftingMaterials}>Reset crafting material</button>
+            </div>
+          </details>
+        )}
       </section>
 
       <div className="forge-workspace">
-        <CardInventory onSelectionChange={() => setPreviewCard(null)} />
+        <CardInventory
+          onSelectionChange={() => setPreviewCard(null)}
+          onAddBaseCard={import.meta.env.DEV ? addBaseCard : undefined}
+        />
 
         <section className="crafting-panel" aria-label="Crafting station">
           <div className="craft-description">

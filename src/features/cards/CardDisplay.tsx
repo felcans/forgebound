@@ -26,6 +26,7 @@ function DrawIcon() {
 interface CardDisplayProps {
   card: CardInstance
   base: CardBaseDefinition
+  deck?: readonly CardInstance[]
   basePreview?: boolean
   isSelected?: boolean
   onSelect?: () => void
@@ -34,6 +35,7 @@ interface CardDisplayProps {
 export function CardDisplay({
   card,
   base,
+  deck,
   basePreview = false,
   isSelected = false,
   onSelect,
@@ -43,7 +45,13 @@ export function CardDisplay({
     ...card.affixes.filter((affix) => affix.type === 'prefix'),
     ...card.affixes.filter((affix) => affix.type === 'suffix'),
   ]
-  const stats = getModifiedCardStats(base, card)
+  const stats = getModifiedCardStats(base, card, deck)
+  const displayedDamage = basePreview && base.damageRange
+    ? `${base.damageRange.minValue}–${base.damageRange.maxValue}`
+    : stats.damage
+  const damageLabel = basePreview && base.damageRange
+    ? `${base.damageRange.minValue} to ${base.damageRange.maxValue}`
+    : stats.damage
   const drawEffects = [
     ...baseAffixes.filter((affix) => affix.type === 'utility'),
     ...card.affixes.filter((affix) => affix.stat === 'utility'),
@@ -72,20 +80,27 @@ export function CardDisplay({
         }
       } : undefined}
     >
-      <div className={`card-art art-${base.element} ${getCardArtClassName(base)}`}></div>
+      <div className={`card-art ${base.element ? `art-${base.element} ` : ''}${getCardArtClassName(base)}`}></div>
       <span className="card-cost">{stats.cost}</span>
       <div className="large-card-body">
         <div className="large-card-heading">
-          <span className={`rarity-label rarity-${displayRarity}`}>{displayRarity} · {base.category}</span>
-          <span className="element-label">{base.element}</span>
+          <span className="element-label">
+            {base.element && base.category !== 'Defense' && base.category !== 'Utility' && (
+              <><span className={`element-${base.element}`}>{base.element}</span> · </>
+            )}
+            {base.category}
+          </span>
+          <span className=""></span>
         </div>
         <h3>{card.name}</h3>
         <p className="large-card-base">{base.name}</p>
-        <p className="card-description">{base.description}</p>
         <ul className="card-affix-list">
           {baseAffixes.map((affix, index) => (
             <li className="base-affix" key={`base-affix-${index}`}>
-              {describeCardBaseAffix(affix, base, base)}
+              {describeCardBaseAffix(affix, base, {
+                damage: base.damageRange ? (card.baseDamage ?? base.damage) : base.damage,
+                block: base.block,
+              }, basePreview)}
             </li>
           ))}
           {orderedAffixes.length > 0 ? orderedAffixes.map((affix, index) => (
@@ -106,11 +121,11 @@ export function CardDisplay({
         {(stats.damage > 0 || stats.block > 0 || draw > 0 || conditionalDraws.length > 0) && (
           <div className="card-stats">
             {stats.damage > 0 && (
-              <span className="card-stat" aria-label={`Attack ${stats.damage}`}>
+              <span className="card-stat" aria-label={`Attack ${damageLabel}`}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M14 4 20 2l-2 6-9 9-4-4 9-9ZM4 12l8 8M3 21l4-4" />
                 </svg>
-                <b>{stats.damage}</b>
+                <b>{displayedDamage}</b>
               </span>
             )}
             {stats.block > 0 && (

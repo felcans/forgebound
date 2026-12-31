@@ -45,6 +45,82 @@ describe('affix catalog', () => {
 })
 
 describe('combat card effects', () => {
+  it.each([1, 3])('uses Incinerate rolled damage %i when no cards are Kindled', (damage) => {
+    const card = { ...createTestCard('incinerate'), baseDamage: damage }
+    const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
+
+    const result = playCard(state, card.id)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.damageDealt).toBe(damage)
+  })
+
+  it('deals Incinerate base damage plus two for each Kindled card in the combat deck', () => {
+    const incinerate = { ...createTestCard('incinerate'), baseDamage: 2 }
+    const kindledAffix: CardAffix = {
+      definitionId: 'kindled', name: 'Kindled', type: 'prefix',
+      stat: 'utility', value: 1, effect: 'kindled',
+    }
+    const first = { ...createTestCard('ember-strike'), affixes: [kindledAffix] }
+    const second = { ...createTestCard('cinderhook'), affixes: [kindledAffix] }
+    const state = createCombatState([incinerate, first, second], { enemyHealth: 50, openingHandSize: 2 })
+
+    const result = playCard(state, incinerate.id)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.damageDealt).toBe(6)
+    expect(result.state.enemies[0]).toMatchObject({ health: 44, ailments: { burn: 2 } })
+  })
+
+  it.each(['hand', 'drawPile', 'discardPile', 'exhaustPile'] as const)(
+    'counts Kindled cards in the %s',
+    (zone) => {
+      const incinerate = { ...createTestCard('incinerate'), baseDamage: 2 }
+      const kindled = createTestCard('ember-strike')
+      kindled.affixes = [{
+        definitionId: 'kindled', name: 'Kindled', type: 'prefix',
+        stat: 'utility', value: 1, effect: 'kindled',
+      }]
+      const state = createCombatState([incinerate], { enemyHealth: 50, openingHandSize: 1 })
+      state[zone].push(kindled)
+
+      const result = playCard(state, incinerate.id)
+      expect(result.ok).toBe(true)
+      if (result.ok) expect(result.damageDealt).toBe(4)
+    },
+  )
+
+  it('counts an Incinerate with Kindled once and includes its damage affix', () => {
+    const card = { ...createTestCard('incinerate'), baseDamage: 2 }
+    card.affixes = [
+      { definitionId: 'kindled', name: 'Kindled', type: 'prefix', stat: 'utility', value: 1, effect: 'kindled' },
+      { definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 },
+    ]
+    const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
+
+    const result = playCard(state, card.id)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.damageDealt).toBe(7)
+  })
+
+  it('still targets an enemy when Kindled restores damage after a negative modifier', () => {
+    const card = { ...createTestCard('incinerate'), baseDamage: 1 }
+    card.affixes = [
+      { definitionId: 'legacy-damage', name: 'Faded', type: 'prefix', stat: 'damage', value: -3 },
+    ]
+    const kindledAffix: CardAffix = {
+      definitionId: 'kindled', name: 'Kindled', type: 'prefix',
+      stat: 'utility', value: 1, effect: 'kindled',
+    }
+    const first = { ...createTestCard('ember-strike'), affixes: [kindledAffix] }
+    const second = { ...createTestCard('cinderhook'), affixes: [kindledAffix] }
+    const state = createCombatState([card, first, second], { enemyHealth: 50, openingHandSize: 1 })
+
+    const result = playCard(state, card.id, state.enemies[0].instanceId)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.damageDealt).toBe(2)
+  })
+
   it('rejects opening hands above the ten-card maximum', () => {
     expect(() => createCombatState([], { openingHandSize: 11 }))
       .toThrow('Opening hand size must be an integer from 0 to 10')
@@ -101,6 +177,27 @@ describe('combat card effects', () => {
     })
   })
 
+  it.each(['coal-script', 'static-bastion'])(
+    'does not apply elemental effects when %s gains damage',
+    (baseId) => {
+      const card = createTestCard(baseId)
+      card.affixes = [
+        { definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 },
+      ]
+      const state = createCombatState([card], { enemyHealth: 20, openingHandSize: 1 })
+
+      const result = playCard(state, card.id, state.enemies[0].instanceId)
+
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.damageDealt).toBe(3)
+      expect(result.state.enemies[0]).toMatchObject({
+        health: 17,
+        ailments: { burn: 0, bleed: 0, freeze: 0 },
+      })
+    },
+  )
+
   it('resolves utility base affixes when playing cards', () => {
     const starter = createStarterState()
     const focus = createTestCard('iron-focus')
@@ -145,12 +242,14 @@ describe('combat card effects', () => {
   })
 
   it('uses a cost-reduction utility effect on the next card played', () => {
-    const starter = createStarterState()
     const focus = createTestCard('iron-focus')
     focus.affixes = [
       { definitionId: 'spare-moment', name: 'Moment-bent', type: 'prefix', stat: 'utility', value: 1, effect: 'reduce-next-cost' },
     ]
-    const lance = starter.cards.find((card) => card.id === 'card-stormlance')!
+    const lance = createTestCard('storm-lance')
+    lance.affixes = [
+      { definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 },
+    ]
     const state = createCombatState([focus, lance], {
       enemyHealth: 30,
       energy: 1,
@@ -278,6 +377,23 @@ describe('combat card effects', () => {
     if (played.ok) expect(played.state.enemies.map((enemy) => enemy.health)).toEqual([0, 0])
   })
 
+  it('applies additional burn to each surviving target of a fire area attack', () => {
+    const card = createTestCard('ashfall-canticle')
+    card.affixes = [{
+      definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix',
+      stat: 'utility', value: 3, effect: 'additional-burn',
+    }]
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) expect(played.state.enemies.map((enemy) => enemy.ailments.burn)).toEqual([5, 5])
+  })
+
   it('applies self and untargeted cards without offering enemy targets', () => {
     const defense = createTestCard('frost-wall')
     const state = createCombatState([defense], {
@@ -366,6 +482,61 @@ describe('combat card effects', () => {
     expect(nextTurn.turnNumber).toBe(2)
     expect(nextTurn.energy).toBe(3)
     expect(nextTurn.hand.map((card) => card.id)).toEqual([fireCard.id])
+  })
+
+  it.each([1, 2, 3])('adds %i burn stacks and deals their damage over time', (bonus) => {
+    const card = createTestCard('ember-strike')
+    card.affixes = [{
+      definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix',
+      stat: 'utility', value: bonus, effect: 'additional-burn',
+    }]
+    const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
+
+    const played = playCard(state, card.id)
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.damageDealt).toBe(7)
+    expect(played.state.enemies[0].ailments.burn).toBe(2 + bonus)
+
+    const nextTurn = endTurn(played.state)
+    expect(nextTurn.enemies[0].health).toBe(50 - 7 - (2 + bonus))
+    expect(nextTurn.enemies[0].ailments.burn).toBe(1 + bonus)
+  })
+
+  it('keeps additional burn within the existing stack cap', () => {
+    const card = createTestCard('ember-strike')
+    card.affixes = [{
+      definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix',
+      stat: 'utility', value: 3, effect: 'additional-burn',
+    }]
+    const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
+    state.enemies[0].ailments.burn = 8
+
+    const played = playCard(state, card.id)
+    expect(played.ok).toBe(true)
+    if (played.ok) {
+      expect(played.state.enemies[0].ailments.burn).toBe(9)
+      expect(played.state.combatLog).toContain('Applied 1 burn.')
+    }
+  })
+
+  it('keeps Kindled on the played card without adding combat effects', () => {
+    const card = createTestCard('ember-strike')
+    card.affixes = [{
+      definitionId: 'kindled', name: 'Kindled', type: 'prefix',
+      stat: 'utility', value: 1, effect: 'kindled',
+    }]
+    const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.damageDealt).toBe(7)
+    expect(played.state.enemies[0].ailments).toEqual({ burn: 2, bleed: 0, freeze: 0 })
+    expect(played.state.discardPile[0].affixes[0].effect).toBe('kindled')
+    expect(describeUtilityAffix(card.affixes[0])).toBe('Kindled.')
+    expect(describeAffixDefinition(AFFIXES.find((affix) => affix.id === 'ember-fed')!))
+      .toBe('Apply 1 to 3 additional burn.')
   })
 
   it('uses ice damage to freeze an enemy through its next intent', () => {

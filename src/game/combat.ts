@@ -59,8 +59,23 @@ const MAX_HAND_SIZE = 10
 
 export function getModifiedCardStats(
   base: CardBaseDefinition,
-  card: Pick<CardInstance, 'affixes'>,
+  card: Pick<CardInstance, 'affixes' | 'baseDamage'>,
+  deck: readonly CardInstance[] = [],
 ): ModifiedCardStats {
+  const rolledDamage = card.baseDamage
+  let baseDamage = base.damage
+  if (base.damageRange) {
+    if (rolledDamage === undefined || !Number.isInteger(rolledDamage)
+      || rolledDamage < base.damageRange.minValue || rolledDamage > base.damageRange.maxValue) {
+      throw new Error(`Card "${base.id}" has an invalid base damage roll.`)
+    }
+    baseDamage = rolledDamage
+  }
+  const kindledCount = base.damagePerKindled
+    ? deck.filter((candidate) => candidate.affixes.some((affix) => (
+      affix.stat === 'utility' && affix.effect === 'kindled'
+    ))).length
+    : 0
   const totals = card.affixes.reduce(
     (stats, affix) => {
       if (affix.type === 'prefix' || affix.type === 'suffix') {
@@ -70,7 +85,11 @@ export function getModifiedCardStats(
       }
       return stats
     },
-    { damage: base.damage, block: base.block, cost: base.cost },
+    {
+      damage: baseDamage + (base.damagePerKindled ?? 0) * kindledCount,
+      block: base.block,
+      cost: base.cost,
+    },
   )
 
   return {
@@ -82,7 +101,7 @@ export function getModifiedCardStats(
 
 export function getCardTargeting(
   base: CardBaseDefinition,
-  card: Pick<CardInstance, 'affixes'>,
+  card: Pick<CardInstance, 'affixes' | 'baseDamage'>,
 ): CardTargeting {
   if (base.targeting) return base.targeting
   const stats = getModifiedCardStats(base, card)
@@ -100,13 +119,19 @@ export function getCardTargeting(
 
 export function getLegalTargetEnemyIds(
   state: CombatState,
-  card: Pick<CardInstance, 'baseId' | 'affixes'>,
+  card: Pick<CardInstance, 'baseId' | 'affixes' | 'baseDamage'>,
 ): string[] {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return []
   const targeting = getCardTargeting(base, card)
   if (targeting !== 'single-enemy' && targeting !== 'all-enemies') return []
   return state.enemies.filter((enemy) => enemy.health > 0).map((enemy) => enemy.instanceId)
+}
+
+export function getCombatDeck(
+  state: Pick<CombatState, 'drawPile' | 'hand' | 'discardPile' | 'exhaustPile'>,
+): CardInstance[] {
+  return [...state.drawPile, ...state.hand, ...state.discardPile, ...state.exhaustPile]
 }
 
 export function createCombatState(deck: CardInstance[], setup: CombatSetup): CombatState {
@@ -223,7 +248,7 @@ export function playCard(
     return { ok: false, error: { code: 'UNKNOWN_CARD_BASE', message: 'That card has no matching base definition.' } }
   }
 
-  const { damage, block, cost: printedCost } = getModifiedCardStats(base, card)
+  const { damage, block, cost: printedCost } = getModifiedCardStats(base, card, getCombatDeck(state))
   const energySpent = Math.max(0, printedCost - state.nextCardCostReduction)
   if (state.energy < energySpent) {
     return { ok: false, error: { code: 'INSUFFICIENT_ENERGY', message: 'Not enough energy to play that card.' } }
@@ -273,11 +298,14 @@ export function playCard(
   const targetHealthBefore = targetStates.map((target) => target.health)
   let damageDealt = targetStates.reduce((total, target) => total + dealDamage(target, damage), 0)
   let elementalMessage: string | null = null
+  const additionalBurn = card.affixes.reduce((total, affix) => (
+    affix.stat === 'utility' && affix.effect === 'additional-burn' ? total + affix.value : total
+  ), 0)
   if (damage > 0) {
     for (const target of targetStates) {
       if (target.health === 0) continue
       if (base.element === 'lightning') damageDealt += dealDamage(target, 2)
-      const effectMessage = applyElementalEffect(target, base.element)
+      const effectMessage = base.element ? applyElementalEffect(target, base.element, additionalBurn) : null
       if (effectMessage) elementalMessage = effectMessage
     }
   }
@@ -403,6 +431,8 @@ export function describeUtilityAffix(affix: Pick<CardAffix, 'effect' | 'value'>)
     case 'damage': return `Deal ${amount} bonus damage.`
     case 'damage-per-card-played': return `Deal ${amount} bonus damage for each card played this turn.`
     case 'reduce-next-cost': return `Reduce the next card's energy cost by ${amount}.`
+    case 'additional-burn': return `Apply ${amount} additional burn.`
+    case 'kindled': return 'Kindled.'
     default: return 'No effect.'
   }
 }
@@ -410,6 +440,9 @@ export function describeUtilityAffix(affix: Pick<CardAffix, 'effect' | 'value'>)
 export function describeAffixDefinition(affix: AffixDefinition): string {
   if (affix.stat === 'utility') {
     if (!affix.effect) throw new Error(`Utility affix "${affix.id}" is missing an effect.`)
+    if (affix.effect === 'additional-burn' && affix.minValue !== affix.maxValue) {
+      return `Apply ${affix.minValue} to ${affix.maxValue} additional burn.`
+    }
     return describeUtilityAffix({ effect: affix.effect, value: affix.minValue })
   }
 
@@ -437,10 +470,17 @@ export function describeCardBaseAffix(
   affix: CardBaseAffix,
   base: CardBaseDefinition,
   stats: Pick<CardBaseDefinition, 'damage' | 'block'>,
+  basePreview = false,
 ): string {
   switch (affix.type) {
-    case 'damage': return `Deal ${stats.damage} ${base.element.toLowerCase()} damage.`
+    case 'damage': {
+      const damage = basePreview && base.damageRange
+        ? `${base.damageRange.minValue} to ${base.damageRange.maxValue}`
+        : stats.damage
+      return `Deal ${damage} ${base.element ? `${base.element} ` : ''}damage.`
+    }
     case 'block': return `Gain ${stats.block} block.`
+    case 'damage-per-kindled': return `Deal ${affix.value} extra damage for each Kindled card in your deck.`
     case 'utility': return describeUtilityAffix(affix)
   }
 }
@@ -514,6 +554,9 @@ function applyUtilityEffect(
     case 'reduce-next-cost':
       state.nextCardCostReduction += amount
       break
+    case 'additional-burn':
+    case 'kindled':
+      break
     default:
       throw new Error(`Unsupported utility affix effect: ${effect}`)
   }
@@ -521,11 +564,13 @@ function applyUtilityEffect(
   return 0
 }
 
-function applyElementalEffect(enemy: CombatEnemyState, element: Element): string | null {
+function applyElementalEffect(enemy: CombatEnemyState, element: Element, additionalBurn: number): string | null {
   switch (element) {
-    case 'fire':
-      enemy.ailments.burn = Math.min(9, enemy.ailments.burn + 2)
-      return 'Applied 2 burn.'
+    case 'fire': {
+      const amount = Math.min(9 - enemy.ailments.burn, 2 + additionalBurn)
+      enemy.ailments.burn += amount
+      return `Applied ${amount} burn.`
+    }
     case 'physical':
       enemy.ailments.bleed = Math.min(9, enemy.ailments.bleed + 2)
       return 'Applied 2 bleed.'

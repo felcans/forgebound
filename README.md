@@ -9,6 +9,12 @@ npm install
 npm run dev
 ```
 
+The Vite development server shows a **Dev utilities** menu in the Forge for
+generating cards, restoring the starter collection, and resetting crafting
+materials to 100 each. Standard production builds and their previews hide these
+controls. In development, the Forge inventory also has a + button for adding
+an unmodified card of the selected base.
+
 ## Checks
 
 ```sh
@@ -34,3 +40,5 @@ Crafting randomness is injectable so engine behavior can be tested deterministic
 
 Cards can have up to three crafted modifiers in addition to their built-in effects. Normal cards have none, magic cards have one, and rare cards have two or three; legendary and mythic rarities do not depend on modifier count. Saved cards with more than three modifiers keep their first three.
 Craftable affixes have one definition per effect; damage and block modifiers roll from 1 to 3. Existing saved modifiers retain their effects and values.
+
+Incinerate rolls 1–3 base damage and gains 2 damage for each Kindled card in the combat deck, including cards in the hand, draw, discard, and exhaust piles.
