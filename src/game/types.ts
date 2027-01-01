@@ -31,6 +31,10 @@ export type CardBaseAffix =
   | { type: 'block' }
   | { type: 'damage-per-kindled'; value: number }
   | { type: 'utility'; effect: UtilityAffixEffect; value: number }
+export interface StatRange {
+  minValue: number
+  maxValue: number
+}
 export type CurrencyId =
   | 'transmutation'
   | 'augmentation'
@@ -57,11 +61,11 @@ export interface CardBaseDefinition {
   element: Element | null
   targeting?: CardTargeting
   cost: number
-  damage: number
-  damageRange?: { minValue: number; maxValue: number }
+  damageRange: StatRange
   damagePerKindled?: number
-  block: number
-  baseAffixes?: CardBaseAffix[]
+  blockRange: StatRange
+  utilityRange: StatRange
+  baseAffixes?: { type: 'utility'; effect: UtilityAffixEffect }[]
   description: string
   itemLevel: number
   tags: string[]
@@ -97,6 +101,8 @@ export interface CardInstance {
   itemLevel: number
   affixes: CardAffix[]
   baseDamage?: number
+  baseBlock?: number
+  baseUtility?: number
 }
 
 export interface DeckDefinition {
@@ -196,6 +202,8 @@ export interface MapDefinition {
 export interface MapRunState {
   mapId: string
   encounterIndex: number
+  deck: CardInstance[]
+  rewards: CardInstance[] | null
   combat: CombatState
   status: 'active' | 'complete' | 'defeat'
 }

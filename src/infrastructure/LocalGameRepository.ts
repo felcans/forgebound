@@ -3,7 +3,7 @@ import { AFFIXES } from '../game/affix'
 import { CARD_BASES } from '../game/cardbase'
 import { normalizeCardRarity } from '../game/cardRarity'
 import type { GameRepository } from '../application/GameRepository'
-import type { CardInstance, GameState } from '../game/types'
+import type { CardInstance, GameState, StatRange } from '../game/types'
 
 const STORAGE_KEY = 'forgebound.game-state.v1'
 
@@ -53,6 +53,10 @@ function refreshSavedCards(state: GameState): GameState {
   const cards = state.cards.map((card) => {
     const normalizedCard = normalizeCardRarity(card)
     const base = basesById.get(normalizedCard.baseId)
+    const baseDamage = normalizedCard.baseDamage ?? (base ? legacyValue(base.damageRange) : undefined)
+    const baseBlock = normalizedCard.baseBlock ?? (base ? legacyValue(base.blockRange) : undefined)
+    const baseUtility = normalizedCard.baseUtility
+      ?? (base ? (base.id === 'thunderhead-shelter' ? 2 : base.utilityRange.minValue) : undefined)
     const affixes = normalizedCard.affixes.map((affix) => {
       const definition = affixesById.get(affix.definitionId)
       return definition && definition.name !== affix.name
@@ -65,11 +69,12 @@ function refreshSavedCards(state: GameState): GameState {
       ? `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`
       : normalizedCard.name
     const cardChanged = normalizedCard !== card || name !== card.name
+      || baseDamage !== card.baseDamage || baseBlock !== card.baseBlock || baseUtility !== card.baseUtility
       || affixes.some((affix, index) => affix !== normalizedCard.affixes[index])
     if (!cardChanged) return card
 
     stateChanged = true
-    return { ...normalizedCard, name, affixes }
+    return { ...normalizedCard, name, affixes, baseDamage, baseBlock, baseUtility }
   })
 
   return stateChanged ? { ...state, cards } : state
@@ -92,14 +97,23 @@ function isGameState(value: unknown): value is GameState {
     && ['normal', 'magic', 'rare', 'unique', 'legendary', 'mythic'].includes(card.rarity)
     && Number.isInteger(card.itemLevel)
     && Array.isArray(card.affixes)
-    && hasValidBaseDamage(card)
+    && hasValidBaseStats(card)
   ))
 }
 
-function hasValidBaseDamage(card: CardInstance): boolean {
-  const range = CARD_BASES.find((base) => base.id === card.baseId)?.damageRange
-  if (card.baseDamage === undefined) return !range
-  return Number.isInteger(card.baseDamage)
-    && card.baseDamage >= (range?.minValue ?? 0)
-    && (!range || card.baseDamage <= range.maxValue)
+function legacyValue(range: StatRange): number {
+  // Old fixed values became the upper end of a ±3 range.
+  return range.maxValue === 0 ? 0 : range.maxValue - 3
+}
+
+function hasValidBaseStats(card: CardInstance): boolean {
+  const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+  const valid = (value: number | undefined, range: StatRange | undefined) => (
+    value === undefined || (Number.isInteger(value) && value >= (range?.minValue ?? 0)
+      && (!range || value <= range.maxValue))
+  )
+  return (card.baseId !== 'incinerate' || card.baseDamage !== undefined)
+    && valid(card.baseDamage, base?.damageRange)
+    && valid(card.baseBlock, base?.blockRange)
+    && valid(card.baseUtility, base?.utilityRange)
 }

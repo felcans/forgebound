@@ -1,5 +1,6 @@
 import { AFFIXES } from './affix'
 import { CARD_BASES } from './cardbase'
+import { rollBaseStats } from './cardStats'
 import { MAX_CARD_AFFIXES, normalizeCardRarity } from './cardRarity'
 import { CRAFTING_OPERATIONS } from './catalog'
 import type {
@@ -165,24 +166,51 @@ export function generateRandomCard(state: GameState, random: RandomSource = Math
     prefixes.push(makeAffix(pick(candidates, random), random))
   }
 
-  return makeCard(state, base, rarity, prefixes, random)
+  return makeCard(state.cards, base, rarity, prefixes, random)
 }
 
 export function generateBaseCard(state: GameState, baseId: string, random: RandomSource = Math.random): CardInstance {
   const base = CARD_BASES.find((candidate) => candidate.id === baseId)
   if (!base) throw new Error(`Unknown card base "${baseId}".`)
-  return makeCard(state, base, 'normal', [], random)
+  return makeCard(state.cards, base, 'normal', [], random)
+}
+
+export function generateMapRewards(deck: readonly CardInstance[], random: RandomSource = Math.random): CardInstance[] {
+  const rewards: CardInstance[] = []
+  for (let index = 0; index < 3; index += 1) {
+    const rarityRoll = roll(random)
+    const rarity: Rarity = rarityRoll < 0.65 ? 'normal'
+      : rarityRoll < 0.90 ? 'magic'
+        : rarityRoll < 0.98 ? 'rare'
+          : rarityRoll < 0.995 ? 'legendary' : 'mythic'
+    const base = pick(CARD_BASES, random)
+    const card = makeCard([...deck, ...rewards], base, 'normal', [], random)
+    const count = rarity === 'normal' ? 0
+      : rarity === 'magic' ? 1
+        : rarity === 'rare' ? 2 + Math.floor(roll(random) * 2) : 3
+    const affixes = rollAffixSet(card, count, 3, random)
+    if (affixes.length !== count) throw new Error(`Not enough eligible modifiers for reward base "${base.id}".`)
+    const prefix = affixes.find((affix) => affix.type === 'prefix')
+    const suffix = affixes.find((affix) => affix.type === 'suffix')
+    rewards.push(normalizeCardRarity({
+      ...card,
+      rarity,
+      affixes,
+      name: `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`,
+    }))
+  }
+  return rewards
 }
 
 function makeCard(
-  state: GameState,
+  existingCards: readonly CardInstance[],
   base: CardBaseDefinition,
   rarity: Rarity,
   affixes: CardAffix[],
   random: RandomSource,
 ): CardInstance {
-  let idIndex = state.cards.length + 1
-  while (state.cards.some((card) => card.id === `generated-card-${idIndex}`)) {
+  let idIndex = existingCards.length + 1
+  while (existingCards.some((card) => card.id === `generated-card-${idIndex}`)) {
     idIndex += 1
   }
 
@@ -193,10 +221,7 @@ function makeCard(
     rarity,
     itemLevel: base.itemLevel,
     affixes,
-    ...(base.damageRange && {
-      baseDamage: base.damageRange.minValue
-        + Math.floor(roll(random) * (base.damageRange.maxValue - base.damageRange.minValue + 1)),
-    }),
+    ...rollBaseStats(base, random),
   })
 }
 
@@ -382,6 +407,7 @@ export function craftCard(
 
   const base = CARD_BASES.find((candidate) => candidate.id === nextCard.baseId)
   if (!base) return { ok: false, error: { code: 'CARD_NOT_FOUND', message: 'Card base not found in the catalog.' } }
+  Object.assign(nextCard, rollBaseStats(base, random))
   const prefix = nextCard.affixes.find((affix) => affix.type === 'prefix')
   const suffix = nextCard.affixes.find((affix) => affix.type === 'suffix')
   nextCard.name = `${prefix ? `${prefix.name} ` : ''}${base.name}${suffix ? ` ${suffix.name}` : ''}`

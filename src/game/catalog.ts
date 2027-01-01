@@ -1,4 +1,6 @@
-import type { CraftingOperationDefinition, GameState } from './types'
+import { CARD_BASES } from './cardbase'
+import { rollBaseStats } from './cardStats'
+import type { CraftingOperationDefinition, GameState, RandomSource } from './types'
 
 export const CRAFTING_OPERATIONS: CraftingOperationDefinition[] = [
   { id: 'transmute', name: 'Transmute', currencyId: 'transmutation', currencyName: 'Transmutation Shard', symbol: '◇' },
@@ -57,6 +59,12 @@ export const STARTER_STATE: GameState = {
   },
 }
 
-export function createStarterState(): GameState {
-  return structuredClone(STARTER_STATE)
+export function createStarterState(random: RandomSource = Math.random): GameState {
+  const state = structuredClone(STARTER_STATE)
+  state.cards = state.cards.map((card) => {
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+    if (!base) throw new Error(`Unknown starter card base "${card.baseId}".`)
+    return { ...card, ...rollBaseStats(base, random) }
+  })
+  return state
 }

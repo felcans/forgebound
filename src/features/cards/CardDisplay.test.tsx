@@ -6,9 +6,28 @@ import type { CardAffix } from '../../game/types'
 import { CardDisplay } from './CardDisplay'
 
 const base = CARD_BASES.find((candidate) => candidate.id === 'iron-focus')!
-const card = createStarterState().cards[0]
+const card = createStarterState(() => 0).cards.find((candidate) => candidate.baseId === 'iron-focus')!
 
 describe('CardDisplay stats', () => {
+  it('shows rolled utility values on cards and ranges on unowned previews', () => {
+    const owned = renderToStaticMarkup(<CardDisplay base={base} card={{ ...card, baseUtility: 2 }} />)
+    expect(owned).toContain('Draw 2 cards.')
+    expect(owned).toContain('aria-label="Draw 2 cards"')
+
+    const preview = renderToStaticMarkup(<CardDisplay base={base} card={card} basePreview />)
+    expect(preview).toContain('Draw 1 to 2 cards.')
+    expect(preview).toContain('aria-label="Draw 1 to 2 cards"')
+  })
+
+  it('shows the block range for an unowned defense base', () => {
+    const defense = CARD_BASES.find((candidate) => candidate.id === 'frost-wall')!
+    const preview = renderToStaticMarkup(
+      <CardDisplay base={defense} card={{ ...card, baseBlock: defense.blockRange.minValue }} basePreview />,
+    )
+    expect(preview).toContain('Gain 3 to 9 block.')
+    expect(preview).toContain('aria-label="Block 3 to 9"')
+  })
+
   it('displays Incinerate rolled damage and its bonus from the combat deck', () => {
     const incinerate = CARD_BASES.find((candidate) => candidate.id === 'incinerate')!
     const incinerateCard = {
@@ -74,7 +93,7 @@ describe('CardDisplay stats', () => {
       { definitionId: 'block', name: 'Block', type: 'suffix', stat: 'block', value: 3 },
     ]
     const html = renderToStaticMarkup(
-      <CardDisplay base={{ ...base, element: 'physical', damage: 14, block: 14 }} card={{ ...card, affixes }} />,
+      <CardDisplay base={{ ...base, element: 'physical', damageRange: { minValue: 11, maxValue: 17 }, blockRange: { minValue: 11, maxValue: 17 } }} card={{ ...card, baseDamage: 14, baseBlock: 14, affixes }} />,
     )
 
     expect(html).toContain('Deal 14 physical damage.')
@@ -84,7 +103,7 @@ describe('CardDisplay stats', () => {
   })
 
   it('renders elementless cards without an element class or damage label', () => {
-    const html = renderToStaticMarkup(<CardDisplay base={{ ...base, damage: 4 }} card={card} />)
+    const html = renderToStaticMarkup(<CardDisplay base={{ ...base, damageRange: { minValue: 1, maxValue: 7 } }} card={{ ...card, baseDamage: 4 }} />)
 
     expect(html).toContain('<span class="element-label">Utility</span>')
     expect(html).toContain('Deal 4 damage.')
@@ -97,7 +116,7 @@ describe('CardDisplay stats', () => {
     const affixes: CardAffix[] = [
       { definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 },
     ]
-    const html = renderToStaticMarkup(<CardDisplay base={attack} card={{ ...card, affixes }} />)
+    const html = renderToStaticMarkup(<CardDisplay base={attack} card={{ ...card, baseDamage: 11, affixes }} />)
 
     expect(html).toContain('Deal 11 fire damage.')
     expect(html).toMatch(/aria-label="Attack 14"[^]*?<b>14<\/b>/)
@@ -110,7 +129,7 @@ describe('CardDisplay stats', () => {
       { definitionId: 'draw', name: 'Draw', type: 'prefix', stat: 'utility', value: 2, effect: 'draw' },
     ]
     const html = renderToStaticMarkup(
-      <CardDisplay base={{ ...base, damage: 4, block: 1 }} card={{ ...card, affixes }} />,
+      <CardDisplay base={{ ...base, damageRange: { minValue: 1, maxValue: 7 }, blockRange: { minValue: 1, maxValue: 4 } }} card={{ ...card, baseDamage: 4, baseBlock: 1, affixes }} />,
     )
 
     expect(html).toContain('aria-label="Attack 7"')
@@ -127,7 +146,7 @@ describe('CardDisplay stats', () => {
     ]
     const html = renderToStaticMarkup(
       <CardDisplay
-        base={{ ...base, baseAffixes: [{ type: 'utility', effect: 'draw-if-empty-hand', value: 1 }] }}
+        base={{ ...base, baseAffixes: [{ type: 'utility', effect: 'draw-if-empty-hand' }] }}
         card={{ ...card, affixes }}
       />,
     )
@@ -141,7 +160,7 @@ describe('CardDisplay stats', () => {
 
   it('omits the stats section when all values are zero', () => {
     const html = renderToStaticMarkup(
-      <CardDisplay base={{ ...base, baseAffixes: [] }} card={{ ...card, affixes: [] }} />,
+      <CardDisplay base={{ ...base, baseAffixes: [] }} card={{ ...card, baseDamage: 0, baseBlock: 0, affixes: [] }} />,
     )
 
     expect(html).not.toContain('class="card-stats"')

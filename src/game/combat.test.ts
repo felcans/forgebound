@@ -25,6 +25,9 @@ function createTestCard(baseId: string): CardInstance {
     rarity: 'normal',
     itemLevel: base.itemLevel,
     affixes: [],
+    baseDamage: base.id === 'incinerate' ? 1 : Math.max(0, base.damageRange.maxValue - 3),
+    baseBlock: Math.max(0, base.blockRange.maxValue - 3),
+    baseUtility: base.utilityRange.minValue,
   }
 }
 
@@ -45,6 +48,11 @@ describe('affix catalog', () => {
 })
 
 describe('combat card effects', () => {
+  it('rejects a card whose base stats have not been rolled', () => {
+    const base = CARD_BASES.find((candidate) => candidate.id === 'ember-strike')!
+    expect(() => getModifiedCardStats(base, { affixes: [] })).toThrow(/invalid base damage roll/)
+  })
+
   it.each([1, 3])('uses Incinerate rolled damage %i when no cards are Kindled', (damage) => {
     const card = { ...createTestCard('incinerate'), baseDamage: damage }
     const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
@@ -132,9 +140,11 @@ describe('combat card effects', () => {
   })
 
   it('totals base damage and block with prefix and suffix modifiers', () => {
-    const base = { ...CARD_BASES.find((candidate) => candidate.id === 'ember-strike')!, damage: 5, block: 0 }
+    const base = CARD_BASES.find((candidate) => candidate.id === 'ember-strike')!
 
     expect(getModifiedCardStats(base, {
+      baseDamage: 5,
+      baseBlock: 0,
       affixes: [
         { definitionId: 'damage-prefix', name: 'Keen', type: 'prefix', stat: 'damage', value: 2 },
         { definitionId: 'damage-suffix', name: 'of Force', type: 'suffix', stat: 'damage', value: 1 },
@@ -159,7 +169,7 @@ describe('combat card effects', () => {
     expect(getCardBaseAffixes(utility).some((affix) => affix.type === 'utility')).toBe(true)
     expect(CARD_BASES.every((base) => getCardBaseAffixes(base).length > 0)).toBe(true)
 
-    const multiEffectBase = { ...attack, block: 3 }
+    const multiEffectBase = { ...attack, blockRange: { minValue: 1, maxValue: 6 } }
     expect(getCardBaseAffixes(multiEffectBase).map((affix) => affix.type)).toEqual(['damage', 'block'])
   })
 
@@ -199,7 +209,7 @@ describe('combat card effects', () => {
   )
 
   it('resolves utility base affixes when playing cards', () => {
-    const starter = createStarterState()
+    const starter = createStarterState(() => 0.5)
     const focus = createTestCard('iron-focus')
     const rimeguard = starter.cards.find((card) => card.id === 'card-rimeguard')!
     const state = createCombatState([focus, rimeguard], {
@@ -213,8 +223,19 @@ describe('combat card effects', () => {
     if (result.ok) expect(result.state.hand.map((card) => card.id)).toEqual([rimeguard.id])
   })
 
+  it('uses the rolled utility value when playing a card', () => {
+    const focus = { ...createTestCard('iron-focus'), baseUtility: 2 }
+    const first = createTestCard('frost-wall')
+    const second = createTestCard('ember-strike')
+    const state = createCombatState([focus, first, second], { enemyHealth: 20, openingHandSize: 1 })
+
+    const result = playCard(state, focus.id)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.state.hand.map((card) => card.id)).toEqual([first.id, second.id])
+  })
+
   it('applies card stats and resolves draw, block, and on-kill utility affixes', () => {
-    const starter = createStarterState()
+    const starter = createStarterState(() => 0.5)
     const card = structuredClone(starter.cards[0])
     const affixes: CardAffix[] = [
       { definitionId: 'victory-chime', name: 'Thunder-chiming', type: 'prefix', stat: 'utility', value: 1, effect: 'draw-if-kill' },
@@ -286,7 +307,7 @@ describe('combat card effects', () => {
   })
 
   it('does not mutate combat state when the card cannot be played', () => {
-    const card = createStarterState().cards[0]
+    const card = createStarterState(() => 0.5).cards[0]
     const state = createCombatState([card], {
       enemyHealth: 20,
       energy: 0,
@@ -450,7 +471,7 @@ describe('combat card effects', () => {
   })
 
   it('resolves enemy intent, reshuffles the discard pile, and ticks fire burn', () => {
-    const starter = createStarterState()
+    const starter = createStarterState(() => 0.5)
     const fireCard = starter.cards.find((card) => card.baseId === 'ember-strike')!
     const enemy = {
       id: 'test-enemy',
@@ -540,8 +561,8 @@ describe('combat card effects', () => {
   })
 
   it('uses ice damage to freeze an enemy through its next intent', () => {
-    const starter = createStarterState()
-    const iceBase = CARD_BASES.find((base) => base.element === 'ice' && base.damage > 0)
+    const starter = createStarterState(() => 0.5)
+    const iceBase = CARD_BASES.find((base) => base.element === 'ice' && base.damageRange.maxValue > 0)
     if (!iceBase) throw new Error('Expected at least one damaging ice card base.')
     const iceCard = { ...starter.cards[0], id: 'test-ice-card', baseId: iceBase.id }
     const enemy = {
@@ -566,8 +587,8 @@ describe('combat card effects', () => {
   })
 
   it('uses physical damage to apply and tick bleed', () => {
-    const starter = createStarterState()
-    const physicalBase = CARD_BASES.find((base) => base.element === 'physical' && base.damage > 0)
+    const starter = createStarterState(() => 0.5)
+    const physicalBase = CARD_BASES.find((base) => base.element === 'physical' && base.damageRange.maxValue > 0)
     if (!physicalBase) throw new Error('Expected at least one damaging physical card base.')
     const physicalCard = { ...starter.cards[0], id: 'test-physical-card', baseId: physicalBase.id }
     const enemy = {
@@ -584,12 +605,12 @@ describe('combat card effects', () => {
     if (!played.ok) return
     expect(played.state.enemies[0].ailments.bleed).toBe(2)
     const nextTurn = endTurn(played.state, () => 0.5)
-    expect(nextTurn.enemies[0].health).toBe(30 - physicalBase.damage - 2)
+    expect(nextTurn.enemies[0].health).toBe(30 - physicalCard.baseDamage! - 2)
     expect(nextTurn.enemies[0].ailments.bleed).toBe(1)
   })
 
   it('uses player block against attacks and enemy block against card damage', () => {
-    const starter = createStarterState()
+    const starter = createStarterState(() => 0.5)
     const defense = starter.cards.find((card) => card.baseId === 'frost-wall')!
     const fireCard = starter.cards.find((card) => card.baseId === 'ember-strike')!
     const enemy = {

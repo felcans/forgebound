@@ -1,4 +1,5 @@
 import { getCardBaseAffixes } from '../../game/cardbase'
+import { requireBaseStat } from '../../game/cardStats'
 import {
   describeCardBaseAffix,
   describeUtilityAffix,
@@ -40,18 +41,20 @@ export function CardDisplay({
   isSelected = false,
   onSelect,
 }: CardDisplayProps) {
-  const baseAffixes = getCardBaseAffixes(base)
+  const baseAffixes = getCardBaseAffixes(base, requireBaseStat(card.baseUtility, base.id, 'utility'))
   const orderedAffixes = [
     ...card.affixes.filter((affix) => affix.type === 'prefix'),
     ...card.affixes.filter((affix) => affix.type === 'suffix'),
   ]
   const stats = getModifiedCardStats(base, card, deck)
-  const displayedDamage = basePreview && base.damageRange
+  const displayedDamage = basePreview
     ? `${base.damageRange.minValue}–${base.damageRange.maxValue}`
     : stats.damage
-  const damageLabel = basePreview && base.damageRange
+  const damageLabel = basePreview
     ? `${base.damageRange.minValue} to ${base.damageRange.maxValue}`
     : stats.damage
+  const displayedBlock = basePreview ? `${base.blockRange.minValue}–${base.blockRange.maxValue}` : stats.block
+  const blockLabel = basePreview ? `${base.blockRange.minValue} to ${base.blockRange.maxValue}` : stats.block
   const drawEffects = [
     ...baseAffixes.filter((affix) => affix.type === 'utility'),
     ...card.affixes.filter((affix) => affix.stat === 'utility'),
@@ -63,6 +66,9 @@ export function CardDisplay({
     const label = affix.effect && conditionalDrawLabels[affix.effect]
     return label && affix.value > 0 ? [{ value: affix.value, label }] : []
   })
+  const drawRange = basePreview && base.utilityRange.minValue !== base.utilityRange.maxValue
+  const displayedDraw = drawRange ? `${base.utilityRange.minValue}–${base.utilityRange.maxValue}` : draw
+  const drawLabel = drawRange ? `${base.utilityRange.minValue} to ${base.utilityRange.maxValue}` : draw
   const displayRarity = card.rarity === 'unique' ? 'legendary' : card.rarity
 
   return (
@@ -98,8 +104,8 @@ export function CardDisplay({
           {baseAffixes.map((affix, index) => (
             <li className="base-affix" key={`base-affix-${index}`}>
               {describeCardBaseAffix(affix, base, {
-                damage: base.damageRange ? (card.baseDamage ?? base.damage) : base.damage,
-                block: base.block,
+                damage: requireBaseStat(card.baseDamage, base.id, 'damage'),
+                block: requireBaseStat(card.baseBlock, base.id, 'block'),
               }, basePreview)}
             </li>
           ))}
@@ -129,23 +135,23 @@ export function CardDisplay({
               </span>
             )}
             {stats.block > 0 && (
-              <span className="card-stat" aria-label={`Block ${stats.block}`}>
+              <span className="card-stat" aria-label={`Block ${blockLabel}`}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M12 2 20 5v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5l8-3Z" />
                 </svg>
-                <b>{stats.block}</b>
+                <b>{displayedBlock}</b>
               </span>
             )}
             {draw > 0 && (
-              <span className="card-stat" aria-label={`Draw ${draw} ${draw === 1 ? 'card' : 'cards'}`}>
+              <span className="card-stat" aria-label={`Draw ${drawLabel} ${!drawRange && draw === 1 ? 'card' : 'cards'}`}>
                 <DrawIcon />
-                <b>{draw}</b>
+                <b>{displayedDraw}</b>
               </span>
             )}
             {conditionalDraws.map(({ value, label }, index) => (
-              <span className="card-stat" aria-label={`Draw ${value} ${value === 1 ? 'card' : 'cards'} ${label}`} key={index}>
+              <span className="card-stat" aria-label={`Draw ${drawRange ? drawLabel : value} ${!drawRange && value === 1 ? 'card' : 'cards'} ${label}`} key={index}>
                 <DrawIcon />
-                <b>{value}</b>
+                <b>{drawRange ? displayedDraw : value}</b>
                 <small>{label}</small>
               </span>
             ))}

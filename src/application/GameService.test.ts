@@ -33,6 +33,47 @@ class MemoryStorage implements Storage {
 }
 
 describe('GameService local persistence', () => {
+  it('migrates legacy fixed values without rerolling existing cards', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState(() => 0)
+    for (const card of state.cards) {
+      delete card.baseDamage
+      delete card.baseBlock
+      delete card.baseUtility
+    }
+    state.cards.push(
+      { id: 'legacy-incinerate', baseId: 'incinerate', name: 'Incinerate', rarity: 'normal', itemLevel: 1, affixes: [], baseDamage: 2 },
+      { id: 'legacy-eye', baseId: 'thunderhead-shelter', name: 'Eye of the Tempest', rarity: 'normal', itemLevel: 3, affixes: [] },
+    )
+    storage.setItem('forgebound.game-state.v1', JSON.stringify(state))
+    const repository = new LocalGameRepository(storage)
+
+    const migrated = repository.load()
+    expect(migrated.cards.find((card) => card.id === 'card-cinderbrand')).toMatchObject({
+      baseDamage: 7, baseBlock: 0, baseUtility: 0,
+    })
+    expect(migrated.cards.find((card) => card.id === 'card-rimeguard')).toMatchObject({
+      baseDamage: 0, baseBlock: 6, baseUtility: 0,
+    })
+    expect(migrated.cards.find((card) => card.id === 'card-iron-focus')?.baseUtility).toBe(1)
+    expect(migrated.cards.find((card) => card.id === 'legacy-incinerate')?.baseDamage).toBe(2)
+    expect(migrated.cards.find((card) => card.id === 'legacy-eye')?.baseUtility).toBe(2)
+    expect(repository.load()).toEqual(migrated)
+  })
+
+  it.each([
+    ['baseBlock', 10],
+    ['baseUtility', 3],
+  ] as const)('rejects invalid saved %s without overwriting storage', (field, value) => {
+    const storage = new MemoryStorage()
+    const state = createStarterState(() => 0)
+    state.cards[0][field] = value
+    const serialized = JSON.stringify(state)
+    storage.setItem('forgebound.game-state.v1', serialized)
+    expect(() => new LocalGameRepository(storage).load()).toThrow(/unsupported shape/)
+    expect(storage.getItem('forgebound.game-state.v1')).toBe(serialized)
+  })
+
   it('previews without saving and persists successful crafting', () => {
     const storage = new MemoryStorage()
     const service = new GameService(new LocalGameRepository(storage), () => 0)
@@ -98,7 +139,7 @@ describe('GameService local persistence', () => {
     expect(service.getState()).toEqual(before)
   })
 
-  it('persists Incinerate rolled damage through crafting and reloads', () => {
+  it('persists Incinerate damage rerolled by crafting through reloads', () => {
     const storage = new MemoryStorage()
     const repository = new LocalGameRepository(storage)
     const baseIndex = CARD_BASES.findIndex((base) => base.id === 'incinerate')
@@ -114,7 +155,7 @@ describe('GameService local persistence', () => {
 
     const crafted = new GameService(repository, () => 0).craft(generated.id, 'transmute')
     expect(crafted.ok).toBe(true)
-    expect(repository.load().cards.find((card) => card.id === generated.id)?.baseDamage).toBe(2)
+    expect(repository.load().cards.find((card) => card.id === generated.id)?.baseDamage).toBe(1)
   })
 
   it.each([undefined, 0, 4, 1.5])('rejects invalid saved Incinerate rolls without overwriting them', (baseDamage) => {

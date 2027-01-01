@@ -19,7 +19,7 @@ interface CombatScreenProps {
   actionNotice: string
   onPlayCard: (cardId: string, targetEnemyInstanceId: string | null) => void
   onEndTurn: () => void
-  onAdvance: () => void
+  onChooseReward: (cardId: string) => void
   onReturnToMaps: () => void
 }
 
@@ -28,12 +28,15 @@ function CombatScreen({
   actionNotice,
   onPlayCard,
   onEndTurn,
-  onAdvance,
+  onChooseReward,
   onReturnToMaps,
 }: CombatScreenProps) {
   const map = getMapDefinition(run.mapId)
   const encounter = map.encounters[run.encounterIndex]
   const combat = run.combat
+  if (run.status === 'active' && combat.phase === 'victory' && !run.rewards) {
+    throw new Error('A victorious encounter must have card rewards.')
+  }
   const combatDeck = getCombatDeck(combat)
   const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active'
   const [isCombatLogOpen, setIsCombatLogOpen] = useState(false)
@@ -262,19 +265,31 @@ function CombatScreen({
           </button>
         </section>
       ) : combat.phase === 'victory' ? (
-        <section className="combat-result" aria-live="polite">
+        <section className="combat-result combat-rewards" aria-live="polite">
           <span className="result-sigil" aria-hidden="true">✦</span>
           <p className="section-kicker">{encounter.type === 'boss' ? 'BOSS DEFEATED' : 'ENCOUNTER CLEARED'}</p>
-          <h1>The enemy formation has fallen.</h1>
+          <h1>Choose a card.</h1>
           <p>
             {run.encounterIndex + 1 < map.encounters.length
-              ? 'The path continues. Your remaining health carries into the next fight.'
-              : 'The final chamber is silent. The map is cleared.'}
+              ? 'Add one card to this run. Your remaining health carries into the next fight.'
+              : 'Choose one final card for this run before completing the map.'}
           </p>
-          <button type="button" className="combat-primary-button" onClick={onAdvance}>
-            {run.encounterIndex + 1 < map.encounters.length ? 'Continue the march' : 'Complete map'}
-            <span aria-hidden="true">↗</span>
-          </button>
+          <div className="combat-reward-list" aria-label="Card rewards">
+            {run.rewards?.map((card) => {
+              const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
+              if (!base) throw new Error(`Unknown reward card base "${card.baseId}".`)
+              return (
+                <div className="combat-reward-option" key={card.id}>
+                  <span className={`rarity-label rarity-${card.rarity}`}>{card.rarity}</span>
+                  <CardDisplay card={card} base={base} deck={[...run.deck, card]} />
+                  <button type="button" className="combat-primary-button" onClick={() => onChooseReward(card.id)}>
+                    Choose {card.name}<span aria-hidden="true">↗</span>
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          <p className="combat-reward-note">Reward cards are temporary and are not added to your collection.</p>
         </section>
       ) : (
         <>

@@ -61,7 +61,9 @@ function CollectionScreen({ onReturnToTitle }: { onReturnToTitle: () => void }) 
             rarity: 'normal' as const,
             itemLevel: base.itemLevel,
             affixes: [],
-            ...(base.damageRange && { baseDamage: base.damageRange.minValue }),
+            baseDamage: base.damageRange.minValue,
+            baseBlock: base.blockRange.minValue,
+            baseUtility: base.utilityRange.minValue,
           },
           isBasePreview: true,
         }]

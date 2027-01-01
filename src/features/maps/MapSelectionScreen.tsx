@@ -50,7 +50,7 @@ function MapSelectionScreen({ onReturnToTitle, onManageDecks, onStartMap }: MapS
       <section className="map-intro">
         <p className="section-kicker">FIELD ATLAS <span>—</span> 01</p>
         <h1>Choose a map</h1>
-        <p>Take your collection into the wilds. Every encounter begins with a fresh shuffle.</p>
+        <p>Take a copy of your deck into the wilds. Changes and rewards last only for this run.</p>
       </section>
 
       <section className="map-deck-selection" aria-label="Combat deck">

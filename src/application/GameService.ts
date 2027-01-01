@@ -60,7 +60,7 @@ export class GameService {
   }
 
   reset(): GameState {
-    const state = createStarterState()
+    const state = createStarterState(this.random)
     this.repository.save(state)
     return state
   }

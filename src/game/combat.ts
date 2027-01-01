@@ -1,7 +1,7 @@
 import { CARD_BASES, getCardBaseAffixes } from './cardbase'
+import { requireBaseStat } from './cardStats'
 import type {
   AffixDefinition,
-  CardAffix,
   CardBaseAffix,
   CardBaseDefinition,
   CardInstance,
@@ -59,18 +59,11 @@ const MAX_HAND_SIZE = 10
 
 export function getModifiedCardStats(
   base: CardBaseDefinition,
-  card: Pick<CardInstance, 'affixes' | 'baseDamage'>,
+  card: Pick<CardInstance, 'affixes' | 'baseDamage' | 'baseBlock'>,
   deck: readonly CardInstance[] = [],
 ): ModifiedCardStats {
-  const rolledDamage = card.baseDamage
-  let baseDamage = base.damage
-  if (base.damageRange) {
-    if (rolledDamage === undefined || !Number.isInteger(rolledDamage)
-      || rolledDamage < base.damageRange.minValue || rolledDamage > base.damageRange.maxValue) {
-      throw new Error(`Card "${base.id}" has an invalid base damage roll.`)
-    }
-    baseDamage = rolledDamage
-  }
+  const baseDamage = requireBaseStat(card.baseDamage, base.id, 'damage')
+  const baseBlock = requireBaseStat(card.baseBlock, base.id, 'block')
   const kindledCount = base.damagePerKindled
     ? deck.filter((candidate) => candidate.affixes.some((affix) => (
       affix.stat === 'utility' && affix.effect === 'kindled'
@@ -87,7 +80,7 @@ export function getModifiedCardStats(
     },
     {
       damage: baseDamage + (base.damagePerKindled ?? 0) * kindledCount,
-      block: base.block,
+      block: baseBlock,
       cost: base.cost,
     },
   )
@@ -101,7 +94,7 @@ export function getModifiedCardStats(
 
 export function getCardTargeting(
   base: CardBaseDefinition,
-  card: Pick<CardInstance, 'affixes' | 'baseDamage'>,
+  card: Pick<CardInstance, 'affixes' | 'baseDamage' | 'baseBlock'>,
 ): CardTargeting {
   if (base.targeting) return base.targeting
   const stats = getModifiedCardStats(base, card)
@@ -119,7 +112,7 @@ export function getCardTargeting(
 
 export function getLegalTargetEnemyIds(
   state: CombatState,
-  card: Pick<CardInstance, 'baseId' | 'affixes' | 'baseDamage'>,
+  card: Pick<CardInstance, 'baseId' | 'affixes' | 'baseDamage' | 'baseBlock'>,
 ): string[] {
   const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)
   if (!base) return []
@@ -313,7 +306,7 @@ export function playCard(
   const wasDefeatedByCard = () => targetStates.some((target, index) => (
     targetHealthBefore[index] > 0 && target.health === 0
   ))
-  for (const affix of getCardBaseAffixes(base)) {
+  for (const affix of getCardBaseAffixes(base, requireBaseStat(card.baseUtility, base.id, 'utility'))) {
     if (affix.type === 'utility') {
       damageDealt += applyUtilityEffect(nextState, targetStates, affix.effect, affix.value, random, wasDefeatedByCard())
     }
@@ -406,7 +399,7 @@ export function describeEnemyIntent(intent: EnemyIntent): string {
   }
 }
 
-export function describeUtilityAffix(affix: Pick<CardAffix, 'effect' | 'value'>): string {
+export function describeUtilityAffix(affix: { effect?: UtilityAffixEffect; value: number | string }): string {
   const amount = affix.value
   const cards = amount === 1 ? 'card' : 'cards'
 
@@ -469,19 +462,24 @@ export function describeAffixDefinition(affix: AffixDefinition): string {
 export function describeCardBaseAffix(
   affix: CardBaseAffix,
   base: CardBaseDefinition,
-  stats: Pick<CardBaseDefinition, 'damage' | 'block'>,
+  stats: { damage: number; block: number },
   basePreview = false,
 ): string {
   switch (affix.type) {
     case 'damage': {
-      const damage = basePreview && base.damageRange
+      const damage = basePreview
         ? `${base.damageRange.minValue} to ${base.damageRange.maxValue}`
         : stats.damage
       return `Deal ${damage} ${base.element ? `${base.element} ` : ''}damage.`
     }
-    case 'block': return `Gain ${stats.block} block.`
+    case 'block': return `Gain ${basePreview ? `${base.blockRange.minValue} to ${base.blockRange.maxValue}` : stats.block} block.`
     case 'damage-per-kindled': return `Deal ${affix.value} extra damage for each Kindled card in your deck.`
-    case 'utility': return describeUtilityAffix(affix)
+    case 'utility': return describeUtilityAffix({
+      ...affix,
+      value: basePreview && base.utilityRange.minValue !== base.utilityRange.maxValue
+        ? `${base.utilityRange.minValue} to ${base.utilityRange.maxValue}`
+        : affix.value,
+    })
   }
 }
 

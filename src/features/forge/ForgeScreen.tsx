@@ -198,6 +198,7 @@ function Forge({ onReturnToTitle }: { onReturnToTitle: () => void }) {
               <p className="section-kicker">SELECTED OPERATION</p>
               <h3>{operationNames[selectedOperation]}</h3>
               <p>{operationDescriptions[selectedOperation]}</p>
+              <p>Every craft also rerolls the card's base damage, block, and utility values.</p>
             </div>
           </div>
           <div className="craft-validation">

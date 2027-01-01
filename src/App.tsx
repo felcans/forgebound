@@ -4,7 +4,7 @@ import CombatScreen from './features/combat/CombatScreen'
 import CollectionScreen from './features/collection/CollectionScreen'
 import DeckManagerScreen from './features/decks/DeckManagerScreen'
 import MapSelectionScreen from './features/maps/MapSelectionScreen'
-import { advanceMapRun, startMapRun, updateMapRunCombat } from './game/mapRun'
+import { chooseMapReward, startMapRun, updateMapRunCombat } from './game/mapRun'
 import { endTurn, playCard } from './game/combat'
 import type { CardInstance, MapDefinition, MapRunState } from './game/types'
 import { GameCanvas } from './scene/GameCanvas'
@@ -21,7 +21,6 @@ function App() {
   const setCardSnapshot = useGameStore((state) => state.setCardSnapshot)
   const selectCard = useGameStore((state) => state.selectCard)
   const [activeRun, setActiveRun] = useState<MapRunState | null>(null)
-  const [mapDeck, setMapDeck] = useState<CardInstance[]>([])
   const [combatNotice, setCombatNotice] = useState('')
 
   useEffect(() => {
@@ -36,7 +35,6 @@ function App() {
 
   function enterMap(map: MapDefinition, deck: CardInstance[]) {
     setActiveRun(startMapRun(map.id, deck))
-    setMapDeck(deck)
     selectCard(deck[0]?.id ?? null)
     setCombatNotice('')
     setScene('combat')
@@ -60,15 +58,14 @@ function App() {
     setActiveRun(updateMapRunCombat(activeRun, combat))
   }
 
-  function advanceEncounter() {
+  function chooseReward(cardId: string) {
     if (!activeRun) return
-    setActiveRun(advanceMapRun(activeRun, mapDeck))
+    setActiveRun(chooseMapReward(activeRun, cardId))
     setCombatNotice('')
   }
 
   function leaveMap() {
     setActiveRun(null)
-    setMapDeck([])
     setCombatNotice('')
     setScene('maps')
   }
@@ -146,7 +143,7 @@ function App() {
             actionNotice={combatNotice}
             onPlayCard={playCombatCard}
             onEndTurn={finishPlayerTurn}
-            onAdvance={advanceEncounter}
+            onChooseReward={chooseReward}
             onReturnToMaps={leaveMap}
           />
         )}

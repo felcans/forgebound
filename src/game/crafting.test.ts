@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { AFFIXES } from './affix'
 import { CARD_BASES } from './cardbase'
 import { createStarterState } from './catalog'
-import { craftCard, generateRandomCard, getCraftingPreview } from './crafting'
-import type { GameState, RandomSource } from './types'
+import { craftCard, generateBaseCard, generateMapRewards, generateRandomCard, getCraftingPreview } from './crafting'
+import type { CraftingOperationId, GameState, RandomSource } from './types'
 
 const fixedRandom: RandomSource = () => 0
 
@@ -14,6 +14,75 @@ function cardState(cardId: string): GameState {
 }
 
 describe('card base catalog', () => {
+  it('rolls every base at both ends of each range, preserving zero stats', () => {
+    const state = createStarterState(() => 0)
+    for (const base of CARD_BASES) {
+      const low = generateBaseCard(state, base.id, () => 0)
+      const high = generateBaseCard(state, base.id, () => 0.999)
+      expect(low, base.id).toMatchObject({
+        baseDamage: base.damageRange.minValue,
+        baseBlock: base.blockRange.minValue,
+        baseUtility: base.utilityRange.minValue,
+      })
+      expect(high, base.id).toMatchObject({
+        baseDamage: base.damageRange.maxValue,
+        baseBlock: base.blockRange.maxValue,
+        baseUtility: base.utilityRange.maxValue,
+      })
+      expect(base.utilityRange).toEqual(base.baseAffixes?.length
+        ? { minValue: 1, maxValue: 2 }
+        : { minValue: 0, maxValue: 0 })
+    }
+    expect(CARD_BASES.find((base) => base.id === 'ember-strike')).toMatchObject({
+      damageRange: { minValue: 4, maxValue: 10 },
+      blockRange: { minValue: 0, maxValue: 0 },
+    })
+    expect(CARD_BASES.find((base) => base.id === 'frost-wall')).toMatchObject({
+      damageRange: { minValue: 0, maxValue: 0 },
+      blockRange: { minValue: 3, maxValue: 9 },
+    })
+  })
+
+  describe('map rewards', () => {
+    it.each([
+      [0, 'normal', 0],
+      [0.649999, 'normal', 0],
+      [0.65, 'magic', 1],
+      [0.899999, 'magic', 1],
+      [0.90, 'rare', 3],
+      [0.979999, 'rare', 3],
+      [0.98, 'legendary', 3],
+      [0.994999, 'legendary', 3],
+      [0.995, 'mythic', 3],
+      [0.999999, 'mythic', 3],
+    ] as const)('rolls rarity at %f as %s', (value, rarity, affixCount) => {
+      const deck = createStarterState(() => 0).cards
+      const rewards = generateMapRewards(deck, () => value)
+      expect(rewards).toHaveLength(3)
+      for (const card of rewards) {
+        expect(card.rarity).toBe(rarity)
+        expect(card.affixes).toHaveLength(affixCount)
+        expect(deck.some((existing) => existing.id === card.id)).toBe(false)
+      }
+      expect(new Set(rewards.map((card) => card.id)).size).toBe(3)
+    })
+
+    it('can generate three eligible modifiers for every base', () => {
+      const deck = createStarterState(() => 0).cards
+      for (const [index, base] of CARD_BASES.entries()) {
+        const values = [0.98, (index + 0.5) / CARD_BASES.length]
+        const [reward] = generateMapRewards(deck, () => values.shift() ?? 0)
+        expect(reward, base.id).toMatchObject({ baseId: base.id, rarity: 'legendary' })
+        expect(reward.affixes).toHaveLength(3)
+        expect(new Set(reward.affixes.map((affix) => `${affix.stat}:${affix.effect ?? ''}`)).size).toBe(3)
+      }
+    })
+
+    it('rejects invalid random values', () => {
+      expect(() => generateMapRewards([], () => 1)).toThrow(RangeError)
+    })
+  })
+
   it('contains unique bases with category tags and elements only on attacks and spells', () => {
     expect(CARD_BASES).toHaveLength(57)
     expect(new Set(CARD_BASES.map((base) => base.id)).size).toBe(CARD_BASES.length)
@@ -31,6 +100,43 @@ describe('card base catalog', () => {
 })
 
 describe('craftCard', () => {
+  it.each([
+    ['transmute', 'card-cinderbrand'],
+    ['augment', 'card-star-cinderhook'],
+    ['regal', 'card-star-cinderhook'],
+    ['exalt', 'card-ashen-ward'],
+    ['chaos', 'card-ashen-ward'],
+    ['divine', 'card-ashen-ward'],
+    ['annul', 'card-ashen-ward'],
+    ['sterling', 'card-ashen-ward'],
+    ['revelation', 'card-ashen-ward'],
+  ] as [CraftingOperationId, string][])('%s rerolls base stats only after a successful craft', (operation, cardId) => {
+    const state = createStarterState(() => 0.999)
+    const card = state.cards.find((candidate) => candidate.id === cardId)!
+    if (operation === 'exalt') card.affixes.pop()
+    const base = CARD_BASES.find((candidate) => candidate.id === card.baseId)!
+    const result = craftCard(state, card.id, operation, () => 0)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.card).toMatchObject({
+      baseDamage: base.damageRange.minValue,
+      baseBlock: base.blockRange.minValue,
+      baseUtility: base.utilityRange.minValue,
+    })
+    expect(card.baseDamage).toBe(base.damageRange.maxValue)
+    expect(card.baseBlock).toBe(base.blockRange.maxValue)
+  })
+
+  it('rerolls both block and utility on a mixed utility card', () => {
+    const state = createStarterState(() => 0)
+    const card = generateBaseCard(state, 'salamander-lamp', () => 0.999)
+    state.cards = [card]
+    expect(card).toMatchObject({ baseDamage: 0, baseBlock: 5, baseUtility: 2 })
+    const result = craftCard(state, card.id, 'transmute', () => 0)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.card).toMatchObject({ baseDamage: 0, baseBlock: 1, baseUtility: 1 })
+  })
+
   it('only offers the new fire affixes on fire-element cards, not elementless fire-tagged cards', () => {
     const starter = createStarterState()
     const newAffixIds = ['ember-fed', 'kindled']
@@ -55,7 +161,7 @@ describe('craftCard', () => {
     const candidates = getCraftingPreview(state, 'card-cinderbrand', 'transmute').eligibleAffixes
     const index = candidates.findIndex((affix) => affix.id === 'ember-fed')
     expect(index).toBeGreaterThanOrEqual(0)
-    const randomValues = [(index + 0.5) / candidates.length, randomValue]
+    const randomValues = [(index + 0.5) / candidates.length, randomValue, 0]
 
     const result = craftCard(state, 'card-cinderbrand', 'transmute', () => {
       const value = randomValues.shift()
@@ -72,7 +178,7 @@ describe('craftCard', () => {
   it('applies fire-element restrictions when generating random cards', () => {
     for (const [baseId, expectedKindled] of [['ember-strike', true], ['ashen-ward', false]] as const) {
       const baseIndex = CARD_BASES.findIndex((base) => base.id === baseId)
-      const randomValues = [(baseIndex + 0.5) / CARD_BASES.length, 0.5, 0.999, 0.5]
+      const randomValues = [(baseIndex + 0.5) / CARD_BASES.length, 0.5, 0.999, 0.5, 0]
       const card = generateRandomCard(createStarterState(), () => {
         const value = randomValues.shift()
         if (value === undefined) throw new Error('Unexpected random roll.')
@@ -376,7 +482,7 @@ describe('craftCard', () => {
       [0, 1],
       [0.5, 2],
       [0.999, 3],
-    ])('rolls and retains Incinerate base damage', (randomValue, damage) => {
+    ])('rolls and rerolls Incinerate base damage when crafted', (randomValue, damage) => {
       const baseIndex = CARD_BASES.findIndex((base) => base.id === 'incinerate')
       const values = [(baseIndex + 0.5) / CARD_BASES.length, 0, randomValue]
       const state = createStarterState()
@@ -389,7 +495,7 @@ describe('craftCard', () => {
       expect(card).toMatchObject({ baseId: 'incinerate', baseDamage: damage, rarity: 'normal' })
       const crafted = craftCard({ ...state, cards: [card] }, card.id, 'transmute', fixedRandom)
       expect(crafted.ok).toBe(true)
-      if (crafted.ok) expect(crafted.card.baseDamage).toBe(damage)
+      if (crafted.ok) expect(crafted.card.baseDamage).toBe(1)
     })
 
     it('generates two-affix rare cards at the low end of the roll', () => {

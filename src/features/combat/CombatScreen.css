@@ -877,6 +877,49 @@
   text-align: center;
 }
 
+.combat-rewards {
+  justify-content: flex-start;
+  padding-top: 30px;
+}
+
+.combat-rewards .result-sigil {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+}
+
+.combat-reward-list {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+.combat-reward-option {
+  display: flex;
+  width: min(250px, 100%);
+  align-items: center;
+  flex-direction: column;
+}
+
+.combat-reward-option .large-card {
+  width: calc(100% - 14px);
+  margin: 12px auto;
+  text-align: left;
+}
+
+.combat-reward-option .combat-primary-button {
+  width: calc(100% - 14px);
+  min-height: 48px;
+  text-align: left;
+}
+
+.combat-result > .combat-reward-note {
+  margin: 24px 0 0;
+  font-size: 13px;
+}
+
 .result-sigil {
   display: grid;
   width: 75px;

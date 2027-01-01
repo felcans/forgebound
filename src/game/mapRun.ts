@@ -1,4 +1,5 @@
-import { createCombatState } from './combat'
+import { createCombatState, getCombatDeck } from './combat'
+import { generateMapRewards } from './crafting'
 import { getEnemyDefinition } from './enemies'
 import { getMapDefinition } from './maps'
 import type { CardInstance, CombatState, EncounterEnemyEntry, MapRunState, RandomSource } from './types'
@@ -17,33 +18,40 @@ export function startMapRun(
   if (deck.length === 0) throw new Error('A map run requires at least one card in the deck.')
 
   const encounter = map.encounters[0]
+  const runDeck = structuredClone(deck)
   return {
     mapId,
     encounterIndex: 0,
-    combat: createEncounterCombat(deck, encounter.enemies, random),
+    deck: runDeck,
+    rewards: null,
+    combat: createEncounterCombat(runDeck, encounter.enemies, random),
     status: 'active',
   }
 }
 
-export function advanceMapRun(
+export function chooseMapReward(
   run: MapRunState,
-  deck: CardInstance[],
+  rewardId: string,
   random: RandomSource = Math.random,
 ): MapRunState {
-  if (run.status !== 'active' || run.combat.phase !== 'victory') {
-    throw new Error('The current encounter must be won before advancing the map.')
+  if (run.status !== 'active' || run.combat.phase !== 'victory' || !run.rewards) {
+    throw new Error('There is no map reward to choose.')
   }
+  const reward = run.rewards.find((candidate) => candidate.id === rewardId)
+  if (!reward) throw new Error('The selected card is not an available map reward.')
 
   const map = getMapDefinition(run.mapId)
   const nextEncounterIndex = run.encounterIndex + 1
+  const deck = [...run.deck, reward]
   if (nextEncounterIndex >= map.encounters.length) {
-    return { ...run, status: 'complete' }
+    return { ...run, deck, rewards: null, status: 'complete' }
   }
-  if (deck.length === 0) throw new Error('A map run requires at least one card in the deck.')
 
   const nextEncounter = map.encounters[nextEncounterIndex]
   return {
     ...run,
+    deck,
+    rewards: null,
     encounterIndex: nextEncounterIndex,
     combat: createEncounterCombat(
       deck,
@@ -55,10 +63,14 @@ export function advanceMapRun(
   }
 }
 
-export function updateMapRunCombat(run: MapRunState, combat: CombatState): MapRunState {
+export function updateMapRunCombat(run: MapRunState, combat: CombatState, random: RandomSource = Math.random): MapRunState {
   if (run.status !== 'active') throw new Error('This map run is no longer active.')
+  const justWon = combat.phase === 'victory' && run.combat.phase !== 'victory'
+  const deck = justWon ? getCombatDeck(combat) : run.deck
   return {
     ...run,
+    deck,
+    rewards: justWon ? generateMapRewards(deck, random) : run.rewards,
     combat,
     status: combat.phase === 'defeat' ? 'defeat' : 'active',
   }
