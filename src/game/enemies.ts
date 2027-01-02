@@ -7,9 +7,9 @@ export const ENEMIES: EnemyDefinition[] = [
     description: 'A cinder-fed hunter that circles before it strikes.',
     maxHealth: 24,
     intents: [
-      { type: 'attack', damage: 5 },
-      { type: 'attack', damage: 6 },
-      { type: 'guard', block: 4 },
+      { type: 'attack', damage: { minValue: 4, maxValue: 6 } },
+      { type: 'attack', damage: { minValue: 5, maxValue: 7 } },
+      { type: 'guard', block: { minValue: 3, maxValue: 5 } },
     ],
   },
   {
@@ -18,9 +18,9 @@ export const ENEMIES: EnemyDefinition[] = [
     description: 'A quick-footed emberling that strikes from the edges of the path.',
     maxHealth: 14,
     intents: [
-      { type: 'attack', damage: 3 },
-      { type: 'attack', damage: 4 },
-      { type: 'guard', block: 2 },
+      { type: 'attack', damage: { minValue: 2, maxValue: 4 } },
+      { type: 'attack', damage: { minValue: 3, maxValue: 5 } },
+      { type: 'guard', block: { minValue: 1, maxValue: 3 } },
     ],
   },
   {
@@ -29,9 +29,9 @@ export const ENEMIES: EnemyDefinition[] = [
     description: 'An old guardian whose blows arrive with the weight of winter.',
     maxHealth: 32,
     intents: [
-      { type: 'attack', damage: 7 },
-      { type: 'guard', block: 5 },
-      { type: 'heavy-attack', damage: 9 },
+      { type: 'attack', damage: { minValue: 6, maxValue: 8 } },
+      { type: 'guard', block: { minValue: 4, maxValue: 6 } },
+      { type: 'heavy-attack', damage: { minValue: 8, maxValue: 10 } },
     ],
   },
   {
@@ -40,9 +40,9 @@ export const ENEMIES: EnemyDefinition[] = [
     description: 'The last keeper of the march, crowned in a dying furnace.',
     maxHealth: 46,
     intents: [
-      { type: 'attack', damage: 8 },
-      { type: 'guard', block: 6 },
-      { type: 'heavy-attack', damage: 12 },
+      { type: 'attack', damage: { minValue: 7, maxValue: 9 } },
+      { type: 'guard', block: { minValue: 5, maxValue: 7 } },
+      { type: 'heavy-attack', damage: { minValue: 11, maxValue: 13 } },
     ],
   },
 ]

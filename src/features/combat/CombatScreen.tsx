@@ -4,11 +4,11 @@ import { CARD_BASES } from '../../game/cardbase'
 import {
   describeEnemyIntent,
   getCombatDeck,
+  getCardDamageContributions,
   getCardTargeting,
   getLegalTargetEnemyIds,
   getModifiedCardStats,
 } from '../../game/combat'
-import { resolveEnemyFormation } from '../../game/formation'
 import { getMapDefinition } from '../../game/maps'
 import { CardDisplay } from '../cards/CardDisplay'
 import type { CardInstance, CardTargeting, CombatEnemyState, MapRunState } from '../../game/types'
@@ -54,9 +54,11 @@ function CombatScreen({
   const selectedTargeting = selectedCard && selectedBase
     ? getCardTargeting(selectedBase, selectedCard)
     : null
+  const contributions = new Map(
+    (isPlayerTurn && selectedBase ? getCardDamageContributions(selectedBase, combat.hand) : [])
+      .map((contribution) => [contribution.cardId, contribution]),
+  )
   const legalTargetIds = selectedCard ? getLegalTargetEnemyIds(combat, selectedCard) : []
-  const formation = resolveEnemyFormation(combat.enemies)
-  const formationPositions = new Map(formation.map((position) => [position.instanceId, position]))
   const orderedEnemies = [...combat.enemies].sort((left, right) => left.position.slot - right.position.slot)
   const isAiming = interaction.status === 'aiming'
   const isValidAimTarget = interaction.status === 'aiming'
@@ -294,7 +296,7 @@ function CombatScreen({
       ) : (
         <>
           <section
-            className={`battlefield ${combat.enemies.length > 3 ? 'has-dense-formation' : ''}`}
+            className="battlefield"
             aria-label={`Current encounter: ${combat.enemies.filter((enemyState) => enemyState.health > 0).length} enemies remain`}
             onClick={clickBattlefield}
           >
@@ -307,12 +309,11 @@ function CombatScreen({
                   : isAiming ? 'Release over a living enemy to confirm' : 'Choose an enemy, or drag this card to a target'}
               </p>
             )}
-            <div className={`enemy-formation ${combat.enemies.length > 3 ? 'is-dense' : ''}`}>
+            <div className="enemy-formation">
               {orderedEnemies.map((enemyState) => (
                 <EnemyTarget
                   key={enemyState.instanceId}
                   enemy={enemyState}
-                  position={formationPositions.get(enemyState.instanceId)}
                   isTargetable={legalTargetIds.includes(enemyState.instanceId)}
                   isHighlighted={selectedCard !== null && selectedTargeting === 'single-enemy'}
                   isHovered={interaction.status === 'aiming' && interaction.hoveredTargetId === enemyState.instanceId}
@@ -360,6 +361,8 @@ function CombatScreen({
                     const isDisabled = !isPlayerTurn || Math.max(0, cardCost(card) - combat.nextCardCostReduction) > combat.energy
                     const targeting = cardTargeting(card)
                     const isSelected = selectedCardId === card.id
+                    const contribution = contributions.get(card.id)
+                    const contributionDescription = contribution && `${contribution.kind} contributes +${contribution.damage} damage`
                     return (
                       <div
                         key={card.id}
@@ -367,8 +370,9 @@ function CombatScreen({
                           if (element) cardElementRefs.current.set(card.id, element)
                           else cardElementRefs.current.delete(card.id)
                         }}
-                        className={`combat-card-wrapper ${isDisabled ? 'is-disabled' : ''} ${isSelected ? 'is-selected' : ''}`}
+                        className={`combat-card-wrapper ${isDisabled ? 'is-disabled' : ''} ${isSelected ? 'is-selected' : ''} ${contribution ? `is-contributing contribution-${contribution.kind}` : ''}`}
                         data-card-instance-id={card.id}
+                        title={contributionDescription}
                         onPointerDown={(event) => beginCardAim(event, card)}
                       >
                         {targeting === 'all-enemies' && <span className="combat-card-target-label">ALL FOES</span>}
@@ -377,6 +381,7 @@ function CombatScreen({
                           base={base}
                           deck={combatDeck}
                           isSelected={isSelected}
+                          contributionDescription={contributionDescription}
                           onSelect={!isDisabled ? () => selectOrPlayCard(card) : undefined}
                         />
                       </div>
@@ -452,7 +457,6 @@ type CardInteractionState =
 
 interface EnemyTargetProps {
   enemy: CombatEnemyState
-  position: { leftPercent: number; topPercent: number } | undefined
   isTargetable: boolean
   isHighlighted: boolean
   isHovered: boolean
@@ -462,7 +466,6 @@ interface EnemyTargetProps {
 
 function EnemyTarget({
   enemy,
-  position,
   isTargetable,
   isHighlighted,
   isHovered,
@@ -470,6 +473,7 @@ function EnemyTarget({
   onSelect,
 }: EnemyTargetProps) {
   const isDefeated = enemy.health === 0
+  const hasBlock = !isDefeated && enemy.block > 0
   const healthPercent = Math.max(0, (enemy.health / enemy.maxHealth) * 100)
   const classes = [
     'enemy-panel',
@@ -485,9 +489,8 @@ function EnemyTarget({
     <button
       type="button"
       className={classes}
-      style={position ? { left: `${position.leftPercent}%`, top: `${position.topPercent}%` } : undefined}
       data-enemy-target={enemy.instanceId}
-      aria-label={`${enemy.name}, position ${enemy.position.slot + 1}, ${isDefeated ? 'defeated' : `health ${enemy.health} of ${enemy.maxHealth}`}, intent ${describeEnemyIntent(enemy.intent)}${isTargetable ? ', valid target' : isBattlefieldPlayArea ? ', battlefield play area' : ''}`}
+      aria-label={`${enemy.name}, position ${enemy.position.slot + 1}, ${isDefeated ? 'defeated' : `health ${enemy.health} of ${enemy.maxHealth}`}${hasBlock ? `, ${enemy.block} block` : ''}${isDefeated ? '' : enemy.intent.type === 'guard' ? ', defending' : `, intent ${describeEnemyIntent(enemy.intent)}`}${isTargetable ? ', valid target' : isBattlefieldPlayArea ? ', battlefield play area' : ''}`}
       aria-disabled={(!isTargetable && !isBattlefieldPlayArea) || (isDefeated && !isBattlefieldPlayArea)}
       aria-pressed={isHovered && isTargetable}
       onClick={onSelect}
@@ -500,18 +503,25 @@ function EnemyTarget({
         <span>VITALITY</span>
         <span>{enemy.health} / {enemy.maxHealth}</span>
       </span>
-      <span className="health-track" role="progressbar" aria-label={`${enemy.name} health`} aria-valuenow={enemy.health} aria-valuemin={0} aria-valuemax={enemy.maxHealth}>
-        <span style={{ width: `${healthPercent}%` }} />
+      <span className="enemy-health-meter">
+        {hasBlock && (
+          <svg className="enemy-block-icon" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 1 28 5v9c0 8-6 13-12 17C10 27 4 22 4 14V5L16 1Z" />
+            <text x="16" y="20" textAnchor="middle" textLength={enemy.block >= 100 ? 19 : undefined} lengthAdjust="spacingAndGlyphs">{enemy.block}</text>
+          </svg>
+        )}
+        <span className={`health-track${hasBlock ? ' is-blocked' : ''}`} role="progressbar" aria-label={`${enemy.name} health`} aria-valuenow={enemy.health} aria-valuemin={0} aria-valuemax={enemy.maxHealth}>
+          <span style={{ width: `${healthPercent}%` }} />
+        </span>
       </span>
-      {enemy.block > 0 && <span className="enemy-block">{enemy.block} enemy block</span>}
       {!isDefeated && (
         <span className="enemy-intent">
           <span className="intent-symbol" aria-hidden="true">
             {enemy.intent.type === 'guard' ? '⬡' : enemy.intent.type === 'heavy-attack' ? '✹' : '⚔'}
           </span>
           <span>
-            <span className="intent-label">INTENT</span>
-            <span className="intent-text">{describeEnemyIntent(enemy.intent)}</span>
+            <span className="intent-label">{enemy.intent.type === 'guard' ? 'MOVE' : 'INTENT'}</span>
+            <span className="intent-text">{enemy.intent.type === 'guard' ? 'Defending' : describeEnemyIntent(enemy.intent)}</span>
           </span>
         </span>
       )}

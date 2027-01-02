@@ -92,7 +92,7 @@ function createEncounterCombat(
     maxPlayerHealth,
     energy: STARTING_ENERGY,
     openingHandSize: OPENING_HAND_SIZE,
-  })
+  }, random)
 }
 
 function shuffle<T>(values: T[], random: RandomSource): T[] {

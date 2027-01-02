@@ -139,10 +139,6 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-  pointer-events: none;
-}
-
-.enemy-formation.is-dense {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -155,11 +151,12 @@
 }
 
 .enemy-panel {
-  position: absolute;
+  position: relative;
   z-index: 2;
   display: flex;
-  width: clamp(150px, 26vw, 260px);
+  width: clamp(150px, 18vw, 220px);
   min-height: 230px;
+  flex: 0 0 clamp(150px, 18vw, 220px);
   align-items: center;
   flex-direction: column;
   padding: 12px 13px;
@@ -174,13 +171,21 @@
   appearance: none;
   pointer-events: auto;
   text-align: center;
-  transform: translate(-50%, -50%);
   transition: border-color 140ms ease, box-shadow 140ms ease, opacity 180ms ease;
 }
 
+.enemy-panel:first-child {
+  margin-left: auto;
+}
+
+.enemy-panel:last-child {
+  margin-right: auto;
+}
+
 .enemy-panel.enemy-size-large {
-  width: clamp(190px, 31vw, 340px);
+  width: clamp(190px, 22vw, 280px);
   min-height: 260px;
+  flex-basis: clamp(190px, 22vw, 280px);
   padding: 16px 18px;
 }
 
@@ -222,23 +227,6 @@
 
 .enemy-panel.is-defeated {
   opacity: 0.4;
-}
-
-.enemy-formation.is-dense .enemy-panel {
-  position: relative;
-  top: auto !important;
-  left: auto !important;
-  width: min(78vw, 230px);
-  min-width: 150px;
-  height: 100%;
-  min-height: 0;
-  flex: 0 0 min(78vw, 230px);
-  transform: none;
-}
-
-.enemy-formation.is-dense .enemy-panel.enemy-size-large {
-  width: min(78vw, 250px);
-  flex-basis: min(78vw, 250px);
 }
 
 .enemy-kind,
@@ -301,16 +289,24 @@
   font-size: 8px;
 }
 
+.enemy-health-meter {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
 .health-track {
   display: block;
-  width: 100%;
   height: 5px;
-  margin-top: 8px;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.09);
 }
 
-.health-track span {
+.health-track > span {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, #8e4c3f, #d3845c);
@@ -318,15 +314,39 @@
   transition: width 240ms ease;
 }
 
-.enemy-block {
-  display: block;
-  width: 100%;
-  margin: 7px 0 0;
-  color: #a8c0d8;
+.health-track.is-blocked {
+  box-sizing: border-box;
+  height: 9px;
+  border: 1px solid #a9e3f2;
+  border-radius: 4px;
+  background: #102d43;
+}
+
+.health-track.is-blocked > span {
+  background: linear-gradient(90deg, #276f9d, #6cc6e2);
+  box-shadow: 0 0 12px rgba(108, 198, 226, 0.4);
+}
+
+.enemy-block-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+.enemy-block-icon path {
+  fill: #276f91;
+  stroke: #a9e3f2;
+  stroke-width: 2;
+}
+
+.enemy-block-icon text {
+  fill: #fff;
+  stroke: #102d43;
+  stroke-width: 2px;
+  paint-order: stroke;
   font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .enemy-intent {
@@ -646,6 +666,36 @@
   min-height: 105px;
 }
 
+.combat-card-wrapper.contribution-kindled {
+  --contribution-glow: 255, 121, 34;
+}
+
+.combat-card-wrapper.is-contributing::before {
+  position: absolute;
+  z-index: -1;
+  inset: -14px;
+  border-radius: 20%;
+  background: radial-gradient(ellipse, rgba(var(--contribution-glow), 0.62), transparent 70%);
+  content: '';
+  pointer-events: none;
+  animation: contribution-ember 1.8s ease-in-out infinite alternate;
+}
+
+.combat-card-wrapper.is-contributing > .large-card {
+  box-shadow: 0 0 18px rgba(var(--contribution-glow), 0.55);
+}
+
+@keyframes contribution-ember {
+  from { opacity: 0.55; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.05); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-card-wrapper.is-contributing::before {
+    animation: none;
+  }
+}
+
 .combat-card-wrapper:hover:not(.is-disabled) {
   z-index: 3;
   transform: translateY(-7px);
@@ -657,8 +707,13 @@
   filter: drop-shadow(0 15px 20px rgba(0, 0, 0, 0.48));
 }
 
-.combat-card-wrapper.is-disabled {
-  opacity: 0.48;
+.combat-card-wrapper.is-disabled::after {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  content: '';
+  pointer-events: none;
 }
 
 .combat-card-wrapper.is-disabled > .large-card {
@@ -1008,27 +1063,12 @@
     min-height: 350px;
   }
 
-  .enemy-formation {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 38px 14px 20px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    pointer-events: auto;
-  }
-
   .enemy-formation .enemy-panel,
   .enemy-formation .enemy-panel.enemy-size-large {
-    position: relative;
-    top: auto !important;
-    left: auto !important;
     width: clamp(150px, 72vw, 220px);
     min-width: 150px;
-    height: auto;
     min-height: 250px;
     flex: 0 0 clamp(150px, 72vw, 220px);
-    transform: none;
   }
 
   .enemy-formation .enemy-panel.enemy-size-large {

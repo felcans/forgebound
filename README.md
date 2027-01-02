@@ -43,6 +43,8 @@ Craftable affixes have one definition per effect; damage and block modifiers rol
 
 Card bases define damage, block, and utility ranges rather than fixed values. Ordinary nonzero damage and block range from three below to three above the old value (minimum 1); zero stays zero. Base utility effects roll from 1 to 2. New cards, including starter cards, roll their base values within those ranges; every successful crafting operation rerolls them. Existing saved cards retain their previous base values where possible, with utility effects capped at 2.
 
-Incinerate rolls 1–3 base damage and gains 2 damage for each Kindled card in the combat deck, including cards in the hand, draw, discard, and exhaust piles.
+Incinerate rolls 1–3 base damage and gains 2 damage for each Kindled card in the combat deck, including cards in the hand, draw, discard, and exhaust piles. While Incinerate is held or selected, contributing cards in the hand glow orange.
 
 Maps begin with a copy of the selected saved deck. After every victory, choose one of three cards for that run; neither rewards nor changes to the run deck are saved to the collection or deck. Reward rarity chances are 65% normal, 25% magic, 8% rare, 1.5% legendary, and 0.5% mythic. Legendary and mythic rewards currently use ordinary bases and modifiers without unique effects.
+
+Enemies follow their existing move cycles, rolling each move's damage or block within its listed range when the move starts. A guarding move grants block immediately at the start of that turn instead of attacking; any remaining enemy block expires at the end of the turn.

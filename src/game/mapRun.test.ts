@@ -19,6 +19,21 @@ describe('map runs', () => {
       .toEqual(MAPS[0].encounters[0].enemies.map((enemy) => enemy.instanceId))
   })
 
+  it('uses the supplied random source for initial enemy moves', () => {
+    const low = startMapRun(MAPS[0].id, deck, () => 0)
+    const high = startMapRun(MAPS[0].id, deck, () => 0.999)
+    expect(low.combat.enemies.map((enemy) => enemy.intent)).toEqual([
+      { type: 'attack', damage: 2 },
+      { type: 'attack', damage: 2 },
+      { type: 'attack', damage: 2 },
+    ])
+    expect(high.combat.enemies.map((enemy) => enemy.intent)).toEqual([
+      { type: 'attack', damage: 4 },
+      { type: 'attack', damage: 4 },
+      { type: 'attack', damage: 4 },
+    ])
+  })
+
   it('awards one temporary card per victory, including the final floor', () => {
     const originalDeck = structuredClone(deck)
     const started = startMapRun(MAPS[0].id, deck, () => 0.5)

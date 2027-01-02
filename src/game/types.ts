@@ -123,12 +123,17 @@ export type EnemyIntent =
   | { type: 'heavy-attack'; damage: number }
   | { type: 'guard'; block: number }
 
+export type EnemyIntentDefinition =
+  | { type: 'attack'; damage: number | StatRange }
+  | { type: 'heavy-attack'; damage: number | StatRange }
+  | { type: 'guard'; block: number | StatRange }
+
 export interface EnemyDefinition {
   id: string
   name: string
   description: string
   maxHealth: number
-  intents: EnemyIntent[]
+  intents: EnemyIntentDefinition[]
 }
 
 export type CombatPhase = 'player-turn' | 'victory' | 'defeat'
@@ -160,7 +165,7 @@ export interface CombatEnemyState extends EncounterEnemyEntry {
   maxHealth: number
   health: number
   block: number
-  intents: EnemyIntent[]
+  intents: EnemyIntentDefinition[]
   intent: EnemyIntent
   intentIndex: number
   ailments: EnemyAilments

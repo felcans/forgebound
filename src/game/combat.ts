@@ -1,5 +1,5 @@
 import { CARD_BASES, getCardBaseAffixes } from './cardbase'
-import { requireBaseStat } from './cardStats'
+import { requireBaseStat, rollStat } from './cardStats'
 import type {
   AffixDefinition,
   CardBaseAffix,
@@ -12,8 +12,10 @@ import type {
   EnemyAilment,
   EnemyDefinition,
   EnemyIntent,
+  EnemyIntentDefinition,
   Element,
   RandomSource,
+  StatRange,
   UtilityAffixEffect,
 } from './types'
 
@@ -55,7 +57,24 @@ export interface ModifiedCardStats {
   cost: number
 }
 
+export interface CardDamageContribution {
+  cardId: string
+  kind: 'kindled'
+  damage: number
+}
+
 const MAX_HAND_SIZE = 10
+
+export function getCardDamageContributions(
+  base: CardBaseDefinition,
+  deck: readonly CardInstance[],
+): CardDamageContribution[] {
+  if (!base.damagePerKindled) return []
+  const damage = base.damagePerKindled
+  return deck.filter((candidate) => candidate.affixes.some((affix) => (
+    affix.stat === 'utility' && affix.effect === 'kindled'
+  ))).map((candidate) => ({ cardId: candidate.id, kind: 'kindled', damage }))
+}
 
 export function getModifiedCardStats(
   base: CardBaseDefinition,
@@ -64,11 +83,8 @@ export function getModifiedCardStats(
 ): ModifiedCardStats {
   const baseDamage = requireBaseStat(card.baseDamage, base.id, 'damage')
   const baseBlock = requireBaseStat(card.baseBlock, base.id, 'block')
-  const kindledCount = base.damagePerKindled
-    ? deck.filter((candidate) => candidate.affixes.some((affix) => (
-      affix.stat === 'utility' && affix.effect === 'kindled'
-    ))).length
-    : 0
+  const bonusDamage = getCardDamageContributions(base, deck)
+    .reduce((total, contribution) => total + contribution.damage, 0)
   const totals = card.affixes.reduce(
     (stats, affix) => {
       if (affix.type === 'prefix' || affix.type === 'suffix') {
@@ -79,7 +95,7 @@ export function getModifiedCardStats(
       return stats
     },
     {
-      damage: baseDamage + (base.damagePerKindled ?? 0) * kindledCount,
+      damage: baseDamage + bonusDamage,
       block: baseBlock,
       cost: base.cost,
     },
@@ -127,7 +143,7 @@ export function getCombatDeck(
   return [...state.drawPile, ...state.hand, ...state.discardPile, ...state.exhaustPile]
 }
 
-export function createCombatState(deck: CardInstance[], setup: CombatSetup): CombatState {
+export function createCombatState(deck: CardInstance[], setup: CombatSetup, random: RandomSource = Math.random): CombatState {
   const openingHandSize = setup.openingHandSize ?? 5
   if (!Number.isInteger(openingHandSize) || openingHandSize < 0 || openingHandSize > MAX_HAND_SIZE) {
     throw new RangeError(`Opening hand size must be an integer from 0 to ${MAX_HAND_SIZE}.`)
@@ -178,15 +194,16 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
       throw new Error(`Enemy "${enemy.id}" must have positive health and at least one intent.`)
     }
 
+    const intent = rollEnemyIntent(enemy.intents[0], random)
     return {
       ...entry,
       name: enemy.name,
       description: enemy.description,
       maxHealth: enemy.maxHealth,
       health: enemy.maxHealth,
-      block: 0,
+      block: intent.type === 'guard' ? intent.block : 0,
       intents: [...enemy.intents],
-      intent: enemy.intents[0],
+      intent,
       intentIndex: 0,
       ailments: { burn: 0, bleed: 0, freeze: 0 },
     }
@@ -214,9 +231,9 @@ export function createCombatState(deck: CardInstance[], setup: CombatSetup): Com
     nextCardCostReduction: 0,
     turnNumber: 1,
     phase: 'player-turn',
-    combatLog: enemies.map((combatEnemy) => (
-      `${combatEnemy.name} prepares: ${describeEnemyIntent(combatEnemy.intent)}.`
-    )),
+    combatLog: enemies.map((combatEnemy) => combatEnemy.intent.type === 'guard'
+      ? `${combatEnemy.name} gains ${combatEnemy.block} block.`
+      : `${combatEnemy.name} prepares: ${describeEnemyIntent(combatEnemy.intent)}.`),
   }
 }
 
@@ -353,6 +370,8 @@ export function endTurn(
     combatLog: [...state.combatLog],
   }
 
+  for (const enemy of nextState.enemies) enemy.block = 0
+
   for (const enemy of nextState.enemies) {
     if (enemy.health === 0) continue
     tickAilment(nextState, enemy, 'burn')
@@ -384,7 +403,7 @@ export function endTurn(
   nextState.energy = 3
   nextState.cardsPlayedThisTurn = 0
   for (const enemy of nextState.enemies) {
-    if (enemy.health > 0) advanceEnemyIntent(nextState, enemy)
+    if (enemy.health > 0) advanceEnemyIntent(nextState, enemy, random)
   }
   drawCards(nextState, 5, random)
   appendCombatLog(nextState, `Turn ${nextState.turnNumber} begins.`)
@@ -596,11 +615,7 @@ function tickAilment(
 }
 
 function resolveEnemyIntent(state: CombatState, enemy: CombatEnemyState): void {
-  if (enemy.intent.type === 'guard') {
-    enemy.block += enemy.intent.block
-    appendCombatLog(state, `${enemy.name} gains ${enemy.intent.block} block.`)
-    return
-  }
+  if (enemy.intent.type === 'guard') return
 
   const absorbed = Math.min(state.playerBlock, enemy.intent.damage)
   const damage = enemy.intent.damage - absorbed
@@ -609,10 +624,29 @@ function resolveEnemyIntent(state: CombatState, enemy: CombatEnemyState): void {
   appendCombatLog(state, `${enemy.name} deals ${damage} damage${absorbed > 0 ? ` (${absorbed} blocked)` : ''}.`)
 }
 
-function advanceEnemyIntent(state: CombatState, enemy: CombatEnemyState): void {
+function rollEnemyIntent(intent: EnemyIntentDefinition, random: RandomSource): EnemyIntent {
+  const roll = (value: number | StatRange): number => {
+    const range = typeof value === 'number' ? { minValue: value, maxValue: value } : value
+    if (!Number.isInteger(range.minValue) || !Number.isInteger(range.maxValue)
+      || range.minValue < 0 || range.maxValue < range.minValue) {
+      throw new RangeError('Enemy move values must be non-negative integer ranges with the minimum at most the maximum.')
+    }
+    return rollStat(range, random)
+  }
+  return intent.type === 'guard'
+    ? { type: 'guard', block: roll(intent.block) }
+    : { type: intent.type, damage: roll(intent.damage) }
+}
+
+function advanceEnemyIntent(state: CombatState, enemy: CombatEnemyState, random: RandomSource): void {
   enemy.intentIndex = (enemy.intentIndex + 1) % enemy.intents.length
-  enemy.intent = enemy.intents[enemy.intentIndex]
-  appendCombatLog(state, `${enemy.name} prepares: ${describeEnemyIntent(enemy.intent)}.`)
+  enemy.intent = rollEnemyIntent(enemy.intents[enemy.intentIndex], random)
+  if (enemy.intent.type === 'guard') {
+    enemy.block = enemy.intent.block
+    appendCombatLog(state, `${enemy.name} gains ${enemy.block} block.`)
+  } else {
+    appendCombatLog(state, `${enemy.name} prepares: ${describeEnemyIntent(enemy.intent)}.`)
+  }
 }
 
 function drawCards(state: CombatState, amount: number, random: RandomSource): void {

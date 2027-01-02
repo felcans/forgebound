@@ -30,6 +30,7 @@ interface CardDisplayProps {
   deck?: readonly CardInstance[]
   basePreview?: boolean
   isSelected?: boolean
+  contributionDescription?: string
   onSelect?: () => void
 }
 
@@ -39,6 +40,7 @@ export function CardDisplay({
   deck,
   basePreview = false,
   isSelected = false,
+  contributionDescription,
   onSelect,
 }: CardDisplayProps) {
   const baseAffixes = getCardBaseAffixes(base, requireBaseStat(card.baseUtility, base.id, 'utility'))
@@ -77,7 +79,7 @@ export function CardDisplay({
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
       aria-pressed={onSelect ? isSelected : undefined}
-      aria-label={onSelect ? `Select ${card.name}` : undefined}
+      aria-label={onSelect ? `Select ${card.name}${contributionDescription ? `, ${contributionDescription}` : ''}` : undefined}
       onClick={onSelect}
       onKeyDown={onSelect ? (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -98,7 +100,6 @@ export function CardDisplay({
           </span>
           <span className=""></span>
         </div>
-        <h3>{card.name}</h3>
         <p className="large-card-base">{base.name}</p>
         <ul className="card-affix-list">
           {baseAffixes.map((affix, index) => (

@@ -9,6 +9,16 @@ const base = CARD_BASES.find((candidate) => candidate.id === 'iron-focus')!
 const card = createStarterState(() => 0).cards.find((candidate) => candidate.baseId === 'iron-focus')!
 
 describe('CardDisplay stats', () => {
+  it('shows the base name without a modified-name heading while retaining the selection label', () => {
+    const html = renderToStaticMarkup(
+      <CardDisplay base={base} card={{ ...card, name: 'Modified Card Name' }} onSelect={() => {}} />,
+    )
+
+    expect(html).toContain(`<p class="large-card-base">${base.name}</p>`)
+    expect(html).not.toContain('<h3>')
+    expect(html).toContain('aria-label="Select Modified Card Name"')
+  })
+
   it('shows rolled utility values on cards and ranges on unowned previews', () => {
     const owned = renderToStaticMarkup(<CardDisplay base={base} card={{ ...card, baseUtility: 2 }} />)
     expect(owned).toContain('Draw 2 cards.')

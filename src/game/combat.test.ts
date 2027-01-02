@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { AFFIXES } from './affix'
 import { CARD_BASES, getCardBaseAffixes } from './cardbase'
 import { createStarterState } from './catalog'
+import { ENEMIES } from './enemies'
 import {
   createCombatState,
   describeAffixDefinition,
   describeCardBaseAffix,
   describeUtilityAffix,
   endTurn,
+  getCardDamageContributions,
   getLegalTargetEnemyIds,
   getModifiedCardStats,
   playCard,
@@ -78,6 +80,21 @@ describe('combat card effects', () => {
     if (!result.ok) return
     expect(result.damageDealt).toBe(6)
     expect(result.state.enemies[0]).toMatchObject({ health: 44, ailments: { burn: 2 } })
+  })
+
+  it('identifies only cards that contribute Kindled damage, once per card', () => {
+    const incinerate = CARD_BASES.find((base) => base.id === 'incinerate')!
+    const ordinary = CARD_BASES.find((base) => base.id === 'ember-strike')!
+    const affix: CardAffix = {
+      definitionId: 'kindled', name: 'Kindled', type: 'prefix',
+      stat: 'utility', value: 1, effect: 'kindled',
+    }
+    const contributing = { ...createTestCard('ember-strike'), affixes: [affix, affix] }
+    const unrelated = createTestCard('cinderhook')
+    expect(getCardDamageContributions(incinerate, [contributing, unrelated])).toEqual([
+      { cardId: contributing.id, kind: 'kindled', damage: 2 },
+    ])
+    expect(getCardDamageContributions(ordinary, [contributing])).toEqual([])
   })
 
   it.each(['hand', 'drawPile', 'discardPile', 'exhaustPile'] as const)(
@@ -619,6 +636,7 @@ describe('combat card effects', () => {
       description: 'A combat test target.',
       maxHealth: 30,
       intents: [
+        { type: 'attack' as const, damage: 0 },
         { type: 'guard' as const, block: 4 },
         { type: 'attack' as const, damage: 8 },
       ],
@@ -645,8 +663,139 @@ describe('combat card effects', () => {
     expect(attack.state.enemies[0].block).toBe(0)
 
     const nextTurn = endTurn(attack.state, () => 0.5)
-    expect(nextTurn.playerHealth).toBe(22)
+    expect(nextTurn.playerHealth).toBe(30)
     expect(nextTurn.enemies[0].health).toBe(25)
+    expect(nextTurn.enemies[0].block).toBe(0)
+    expect(nextTurn.enemies[0].intent.type).toBe('attack')
+
+    const afterAttack = endTurn(nextTurn, () => 0.5)
+    expect(afterAttack.playerHealth).toBe(22)
+  })
+
+  it('applies a guarding move on turn one and replaces or clears remaining block at each turn boundary', () => {
+    const enemy = {
+      id: 'cycling-guard',
+      name: 'Cycling Guard',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [
+        { type: 'guard' as const, block: 4 },
+        { type: 'guard' as const, block: 3 },
+        { type: 'attack' as const, damage: 5 },
+      ],
+    }
+    const card = createTestCard('ember-strike')
+    card.baseDamage = 2
+    const initial = createCombatState([card], { enemy, openingHandSize: 1 })
+    expect(initial.enemies[0].block).toBe(4)
+    const played = playCard(initial, card.id)
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemies[0]).toMatchObject({ block: 2, health: 30 })
+
+    const secondGuard = endTurn(played.state)
+    expect(secondGuard.enemies[0].block).toBe(3)
+    expect(secondGuard.playerHealth).toBe(30)
+    expect(played.state.enemies[0].block).toBe(2)
+
+    const attackingTurn = endTurn(secondGuard)
+    expect(attackingTurn.enemies[0].block).toBe(0)
+    expect(attackingTurn.playerHealth).toBe(30)
+
+    const guardAgain = endTurn(attackingTurn)
+    expect(guardAgain.playerHealth).toBe(25)
+    expect(guardAgain.enemies[0].block).toBe(4)
+  })
+
+  it('rolls every enemy move across its full range around the previous value', () => {
+    const previousValues = [[5, 6, 4], [3, 4, 2], [7, 5, 9], [8, 6, 12]]
+    for (const [enemyIndex, enemy] of ENEMIES.entries()) {
+      for (const [moveIndex, move] of enemy.intents.entries()) {
+        const range = move.type === 'guard' ? move.block : move.damage
+        expect(range).toEqual({
+          minValue: previousValues[enemyIndex][moveIndex] - 1,
+          maxValue: previousValues[enemyIndex][moveIndex] + 1,
+        })
+        for (const [random, expected] of [[0, previousValues[enemyIndex][moveIndex] - 1], [0.999, previousValues[enemyIndex][moveIndex] + 1]]) {
+          const state = createCombatState([], { enemy: { ...enemy, intents: [move] }, openingHandSize: 0 }, () => random)
+          if (state.enemies[0].intent.type === 'guard') {
+            expect(state.enemies[0].intent.block).toBe(expected)
+            expect(state.enemies[0].block).toBe(expected)
+          } else {
+            expect(state.enemies[0].intent.damage).toBe(expected)
+            expect(endTurn(state, () => random).playerHealth).toBe(30 - expected)
+          }
+        }
+      }
+    }
+  })
+
+  it('rolls moves independently when assigned and keeps the announced roll through resolution', () => {
+    const enemy = {
+      id: 'random-moves',
+      name: 'Random Moves',
+      description: 'A combat test target.',
+      maxHealth: 30,
+      intents: [
+        { type: 'attack' as const, damage: { minValue: 2, maxValue: 4 } },
+        { type: 'guard' as const, block: { minValue: 1, maxValue: 3 } },
+      ],
+    }
+    const initial = createCombatState([], { enemy, openingHandSize: 0 }, () => 0)
+    expect(initial.enemies[0].intent).toEqual({ type: 'attack', damage: 2 })
+    const guarding = endTurn(initial, () => 0.999)
+    expect(guarding.playerHealth).toBe(28)
+    expect(guarding.enemies[0]).toMatchObject({ block: 3, intent: { type: 'guard', block: 3 } })
+    const attacking = endTurn(guarding, () => 0.999)
+    expect(attacking.enemies[0]).toMatchObject({ block: 0, intent: { type: 'attack', damage: 4 } })
+    const nextGuard = endTurn(attacking, () => 0)
+    expect(nextGuard.playerHealth).toBe(24)
+    expect(nextGuard.enemies[0].block).toBe(1)
+  })
+
+  it('rolls each enemy independently and rejects invalid move ranges', () => {
+    const first = createRosterEnemy('first', 0)
+    const second = createRosterEnemy('second', 1)
+    const definition = {
+      ...first.definition,
+      intents: [{ type: 'attack' as const, damage: { minValue: 2, maxValue: 4 } }],
+    }
+    const rolls = [0, 0.999]
+    const state = createCombatState([], {
+      enemies: [{ ...first, definition }, { ...second, definition }],
+      openingHandSize: 0,
+    }, () => rolls.shift()!)
+    expect(state.enemies.map((enemy) => enemy.intent)).toEqual([
+      { type: 'attack', damage: 2 },
+      { type: 'attack', damage: 4 },
+    ])
+    const invalid = { ...definition, intents: [{ type: 'guard' as const, block: { minValue: 3, maxValue: 1 } }] }
+    expect(() => createCombatState([], { enemy: invalid }, () => 0))
+      .toThrow('Enemy move values must be non-negative integer ranges')
+    expect(() => createCombatState([], { enemy: definition }, () => 1))
+      .toThrow('Random source must return')
+  })
+
+  it('expires enemy block when combat ends from an attack or an ailment', () => {
+    const enemy = {
+      id: 'terminal-block',
+      name: 'Terminal Block',
+      description: 'A combat test target.',
+      maxHealth: 1,
+      intents: [{ type: 'attack' as const, damage: 30 }],
+    }
+    const defeatedPlayer = createCombatState([], { enemy, openingHandSize: 0 })
+    defeatedPlayer.enemies[0].block = 2
+    const defeat = endTurn(defeatedPlayer)
+    expect(defeat.phase).toBe('defeat')
+    expect(defeat.enemies[0].block).toBe(0)
+
+    const wounded = createCombatState([], { enemy, openingHandSize: 0 })
+    wounded.enemies[0].block = 2
+    wounded.enemies[0].ailments.burn = 1
+    const victory = endTurn(wounded)
+    expect(victory.phase).toBe('victory')
+    expect(victory.enemies[0].block).toBe(0)
   })
 
   it('resolves intents for each living enemy and skips defeated enemies', () => {
