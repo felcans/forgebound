@@ -66,6 +66,7 @@ export interface CardDamageContribution {
 }
 
 const MAX_HAND_SIZE = 10
+const MAX_BURN_STACKS = 999
 
 export function getCardDamageContributions(
   base: CardBaseDefinition,
@@ -307,6 +308,7 @@ export function playCard(
   const targetStates = targets.map((target) => (
     nextState.enemies.find((enemy) => enemy.instanceId === target.instanceId)!
   ))
+  const alreadyBurningTargets = targetStates.filter((target) => target.ailments.burn > 0)
   const targetHealthBefore = targetStates.map((target) => target.health)
   let damageDealt = targetStates.reduce((total, target) => total + dealDamage(target, damage), 0)
   let elementalMessage: string | null = null
@@ -327,7 +329,10 @@ export function playCard(
   ))
   for (const affix of getCardBaseAffixes(base, requireBaseStat(card.baseUtility, base.id, 'utility'))) {
     if (affix.type === 'utility') {
-      damageDealt += applyUtilityEffect(nextState, targetStates, affix.effect, affix.value, random, wasDefeatedByCard())
+      const increasesExistingBurn = affix.effect === 'increase-existing-burn'
+      const effectTargets = increasesExistingBurn || affix.effect === 'consume-burn' ? alreadyBurningTargets : targetStates
+      const amount = affix.value + (increasesExistingBurn && damage === 0 ? additionalBurn : 0)
+      damageDealt += applyUtilityEffect(nextState, effectTargets, affix.effect, amount, random, wasDefeatedByCard())
     }
   }
   for (const affix of card.affixes) {
@@ -448,6 +453,8 @@ export function describeUtilityAffix(affix: { effect?: UtilityAffixEffect; value
     case 'damage-per-card-played': return `Deal ${amount} bonus damage for each card played this turn.`
     case 'reduce-next-cost': return `Reduce the next card's energy cost by ${amount}.`
     case 'additional-burn': return `Apply ${amount} additional burn.`
+    case 'increase-existing-burn': return `Add ${amount} burn to all enemies already burning.`
+    case 'consume-burn': return "Deal each enemy's burn as damage, ignoring block, then remove its burn."
     case 'kindled': return 'Kindled.'
     default: return 'No effect.'
   }
@@ -575,6 +582,21 @@ function applyUtilityEffect(
     case 'reduce-next-cost':
       state.nextCardCostReduction += amount
       break
+    case 'increase-existing-burn':
+      for (const target of targets) {
+        if (target.health > 0 && target.ailments.burn > 0) {
+          target.ailments.burn = Math.min(MAX_BURN_STACKS, target.ailments.burn + amount)
+        }
+      }
+      break
+    case 'consume-burn':
+      return targets.reduce((total, target) => {
+        const damage = getEnemyAilmentDamage(target, 'burn')
+        target.health -= damage
+        target.ailments.burn = 0
+        if (target.health === 0) target.block = 0
+        return total + damage
+      }, 0)
     case 'additional-burn':
     case 'kindled':
       break
@@ -588,7 +610,7 @@ function applyUtilityEffect(
 function applyElementalEffect(enemy: CombatEnemyState, element: Element, additionalBurn: number): string | null {
   switch (element) {
     case 'fire': {
-      const amount = Math.min(9 - enemy.ailments.burn, 2 + additionalBurn)
+      const amount = Math.min(MAX_BURN_STACKS - enemy.ailments.burn, 2 + additionalBurn)
       enemy.ailments.burn += amount
       return `Applied ${amount} burn.`
     }
@@ -604,6 +626,13 @@ function applyElementalEffect(enemy: CombatEnemyState, element: Element, additio
   }
 }
 
+export function getEnemyAilmentDamage(
+  enemy: Pick<CombatEnemyState, 'health' | 'ailments'>,
+  ailment: Extract<EnemyAilment, 'burn' | 'bleed'>,
+): number {
+  return Math.min(enemy.health, enemy.ailments[ailment])
+}
+
 function tickAilment(
   state: CombatState,
   enemy: CombatEnemyState,
@@ -612,7 +641,7 @@ function tickAilment(
   const stacks = enemy.ailments[ailment]
   if (stacks === 0) return
 
-  const damage = Math.min(enemy.health, stacks)
+  const damage = getEnemyAilmentDamage(enemy, ailment)
   enemy.health -= damage
   enemy.ailments[ailment] = Math.max(0, stacks - 1)
   appendCombatLog(state, `${enemy.name} takes ${damage} ${ailment} damage.`)

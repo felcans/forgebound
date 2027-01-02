@@ -3,6 +3,7 @@ import { GameService } from './GameService'
 import { LocalGameRepository } from '../infrastructure/LocalGameRepository'
 import { createStarterState } from '../game/catalog'
 import { CARD_BASES } from '../game/cardbase'
+import { generateBaseCard } from '../game/crafting'
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -33,6 +34,18 @@ class MemoryStorage implements Storage {
 }
 
 describe('GameService local persistence', () => {
+  it('persists and reloads an Engulf card with its rolled burn', () => {
+    const storage = new MemoryStorage()
+    const state = createStarterState(() => 0)
+    const engulf = generateBaseCard(state, 'engulf', () => 0.999)
+    state.cards.push(engulf)
+    const repository = new LocalGameRepository(storage)
+
+    repository.save(state)
+    expect(repository.load().cards.find((card) => card.id === engulf.id)).toEqual(engulf)
+    expect(engulf.baseUtility).toBe(5)
+  })
+
   it('migrates legacy fixed values without rerolling existing cards', () => {
     const storage = new MemoryStorage()
     const state = createStarterState(() => 0)

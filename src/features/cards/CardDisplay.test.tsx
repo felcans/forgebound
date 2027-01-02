@@ -71,6 +71,25 @@ describe('CardDisplay stats', () => {
     expect(html).toMatch(/aria-label="Attack 1 to 3"[^]*?<b>1–3<\/b>/)
   })
 
+  it('shows Engulf’s rolled burn and its range in the base preview', () => {
+    const engulf = CARD_BASES.find((candidate) => candidate.id === 'engulf')!
+    const engulfCard = { ...card, baseId: engulf.id, baseDamage: 0, baseBlock: 0, baseUtility: 4, affixes: [] }
+    const owned = renderToStaticMarkup(<CardDisplay base={engulf} card={engulfCard} />)
+    const preview = renderToStaticMarkup(<CardDisplay base={engulf} card={engulfCard} basePreview />)
+
+    expect(owned).toContain('Add 4 burn to all enemies already burning.')
+    expect(preview).toContain('Add 3 to 5 burn to all enemies already burning.')
+  })
+
+  it('describes Ignite without a rolled damage value', () => {
+    const ignite = CARD_BASES.find((candidate) => candidate.id === 'ignite')!
+    const igniteCard = { ...card, baseId: ignite.id, baseDamage: 0, baseBlock: 0, baseUtility: 0, affixes: [] }
+    const html = renderToStaticMarkup(<CardDisplay base={ignite} card={igniteCard} basePreview />)
+
+    expect(html).toContain("Deal each enemy&#x27;s burn as damage, ignoring block, then remove its burn.")
+    expect(html).toContain('<span class="card-cost">2</span>')
+  })
+
   it.each(['fire', 'ice', 'lightning', 'summon', 'physical'] as const)(
     'applies the %s element color class to the element label',
     (element) => {

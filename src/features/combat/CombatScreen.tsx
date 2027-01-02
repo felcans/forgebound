@@ -6,6 +6,7 @@ import {
   getCombatDeck,
   getCardDamageContributions,
   getCardTargeting,
+  getEnemyAilmentDamage,
   getLegalTargetEnemyIds,
   getModifiedCardStats,
 } from '../../game/combat'
@@ -350,20 +351,29 @@ function CombatScreen({
               <span><span className="status-label">BLOCK</span><strong>{combat.playerBlock}</strong></span>
             </div>
             <div className="turn-count"><span>TURN</span><strong>{String(combat.turnNumber).padStart(2, '0')}</strong></div>
+            <div className="hand-count" aria-label={`Hand ${combat.hand.length} cards, draw ${combat.drawPile.length}, discard ${combat.discardPile.length}`}>
+              <span>HAND</span>
+              <strong>{combat.hand.length}</strong>
+              <small>DRAW {combat.drawPile.length} · DISCARD {combat.discardPile.length}</small>
+            </div>
             <button type="button" className="end-turn-button" onClick={onEndTurn} disabled={!isPlayerTurn}>
               End turn <span aria-hidden="true">→</span>
+            </button>
+            <button
+              type="button"
+              className="combat-log-toggle"
+              aria-expanded={isCombatLogOpen}
+              aria-controls="combat-log-overlay"
+              aria-label={`${isCombatLogOpen ? 'Hide' : 'Show'} combat log (${combat.combatLog.length} messages)`}
+              onClick={() => setIsCombatLogOpen((isOpen) => !isOpen)}
+            >
+              <span aria-hidden="true">▤</span> <span className="combat-log-label">Combat log</span>
+              <span className="combat-log-count">{combat.combatLog.length}</span>
             </button>
           </section>
 
           <section className="combat-lower">
             <div className="hand-section">
-              <div className="hand-heading">
-                <div>
-                  <p className="section-kicker">YOUR HAND <span>—</span> {combat.hand.length} CARDS</p>
-                  <h2>Choose your move</h2>
-                </div>
-                <p className="pile-count">DRAW {combat.drawPile.length} <span>·</span> DISCARD {combat.discardPile.length}</p>
-              </div>
               {actionNotice && <p className="combat-action-notice" role="alert">{actionNotice}</p>}
               {combat.hand.length > 0 ? (
                 <div className="combat-hand" data-card-count={combat.hand.length}>
@@ -405,17 +415,6 @@ function CombatScreen({
               )}
             </div>
           </section>
-          <button
-            type="button"
-            className="combat-log-toggle"
-            aria-expanded={isCombatLogOpen}
-            aria-controls="combat-log-overlay"
-            aria-label={`${isCombatLogOpen ? 'Hide' : 'Show'} combat log (${combat.combatLog.length} messages)`}
-            onClick={() => setIsCombatLogOpen((isOpen) => !isOpen)}
-          >
-            <span aria-hidden="true">▤</span> Combat log
-            <span className="combat-log-count">{combat.combatLog.length}</span>
-          </button>
           {isCombatLogOpen && (
             <aside className="combat-log-overlay" id="combat-log-overlay" aria-label="Combat log">
               <header className="combat-log-header">
@@ -487,6 +486,10 @@ function EnemyTarget({
   const isDefeated = enemy.health === 0
   const hasBlock = !isDefeated && enemy.block > 0
   const healthPercent = Math.max(0, (enemy.health / enemy.maxHealth) * 100)
+  const burnDamage = getEnemyAilmentDamage(enemy, 'burn')
+  const burnStartPercent = ((enemy.health - burnDamage) / enemy.maxHealth) * 100
+  const burnPercent = (burnDamage / enemy.maxHealth) * 100
+  const burnDescription = burnDamage > 0 ? `${burnDamage} burn damage at end of turn` : ''
   const classes = [
     'enemy-panel',
     `enemy-size-${enemy.size}`,
@@ -502,7 +505,7 @@ function EnemyTarget({
       type="button"
       className={classes}
       data-enemy-target={enemy.instanceId}
-      aria-label={`${enemy.name}, position ${enemy.position.slot + 1}, ${isDefeated ? 'defeated' : `health ${enemy.health} of ${enemy.maxHealth}`}${hasBlock ? `, ${enemy.block} block` : ''}${isDefeated ? '' : enemy.intent.type === 'guard' ? ', defending' : `, intent ${describeEnemyIntent(enemy.intent)}`}${isTargetable ? ', valid target' : isBattlefieldPlayArea ? ', battlefield play area' : ''}`}
+      aria-label={`${enemy.name}, position ${enemy.position.slot + 1}, ${isDefeated ? 'defeated' : `health ${enemy.health} of ${enemy.maxHealth}`}${hasBlock ? `, ${enemy.block} block` : ''}${isDefeated ? '' : enemy.intent.type === 'guard' ? ', defending' : `, intent ${describeEnemyIntent(enemy.intent)}`}${burnDescription ? `, ${burnDescription}` : ''}${isTargetable ? ', valid target' : isBattlefieldPlayArea ? ', battlefield play area' : ''}`}
       aria-disabled={(!isTargetable && !isBattlefieldPlayArea) || (isDefeated && !isBattlefieldPlayArea)}
       aria-pressed={isHovered && isTargetable}
       onClick={onSelect}
@@ -522,8 +525,19 @@ function EnemyTarget({
             <text x="16" y="20" textAnchor="middle" textLength={enemy.block >= 100 ? 19 : undefined} lengthAdjust="spacingAndGlyphs">{enemy.block}</text>
           </svg>
         )}
-        <span className={`health-track${hasBlock ? ' is-blocked' : ''}`} role="progressbar" aria-label={`${enemy.name} health`} aria-valuenow={enemy.health} aria-valuemin={0} aria-valuemax={enemy.maxHealth}>
-          <span style={{ width: `${healthPercent}%` }} />
+        <span
+          className={`health-track${hasBlock ? ' is-blocked' : ''}`}
+          role="progressbar"
+          aria-label={`${enemy.name} health`}
+          aria-valuenow={enemy.health}
+          aria-valuemin={0}
+          aria-valuemax={enemy.maxHealth}
+          aria-valuetext={`${enemy.health} of ${enemy.maxHealth} health${burnDescription ? `, ${burnDescription}` : ''}`}
+        >
+          <span className="health-fill" style={{ width: `${healthPercent}%` }} />
+          {burnDamage > 0 && (
+            <span className="health-burn-preview" style={{ left: `${burnStartPercent}%`, width: `${burnPercent}%` }} aria-hidden="true" />
+          )}
         </span>
       </span>
       {!isDefeated && (

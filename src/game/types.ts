@@ -25,6 +25,8 @@ export type UtilityAffixEffect =
   | 'damage-per-card-played'
   | 'reduce-next-cost'
   | 'additional-burn'
+  | 'increase-existing-burn'
+  | 'consume-burn'
   | 'kindled'
 export type CardBaseAffix =
   | { type: 'damage' }

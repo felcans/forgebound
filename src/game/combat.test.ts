@@ -436,6 +436,175 @@ describe('combat card effects', () => {
     if (played.ok) expect(played.state.enemies.map((enemy) => enemy.ailments.burn)).toEqual([5, 5])
   })
 
+  it.each([3, 4, 5])('adds %i burn only to living enemies already burning', (burn) => {
+    const card = { ...createTestCard('engulf'), baseUtility: burn }
+    const state = createCombatState([card], {
+      enemies: [
+        createRosterEnemy('burning', 0),
+        createRosterEnemy('guarding', 1),
+        createRosterEnemy('unburned', 2),
+        createRosterEnemy('fallen', 3),
+      ],
+      openingHandSize: 1,
+    })
+    state.enemies[0].ailments.burn = 9
+    state.enemies[1].ailments.burn = 998
+    state.enemies[1].block = 8
+    state.enemies[3].health = 0
+    state.enemies[3].ailments.burn = 2
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.targeting).toBe('all-enemies')
+    expect(played.state.enemies.map((enemy) => enemy.ailments.burn))
+      .toEqual([9 + burn, 999, 0, 2])
+    expect(played.state.enemies[1].block).toBe(8)
+    expect(played.state.enemies.map((enemy) => enemy.health)).toEqual([20, 20, 20, 0])
+    expect(played.state.energy).toBe(state.energy - 1)
+  })
+
+  it('lets Ember-fed increase Engulf without igniting unburned enemies', () => {
+    const card = createTestCard('engulf')
+    card.affixes = [{
+      definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix',
+      stat: 'utility', value: 2, effect: 'additional-burn',
+    }]
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('burning', 0), createRosterEnemy('unburned', 1)],
+      openingHandSize: 1,
+    })
+    state.enemies[0].ailments.burn = 2
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) expect(played.state.enemies.map((enemy) => enemy.ailments.burn)).toEqual([7, 0])
+  })
+
+  it('does not ignite enemies when Engulf is played without existing burn', () => {
+    const card = createTestCard('engulf')
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) expect(played.state.enemies.map((enemy) => enemy.ailments.burn)).toEqual([0, 0])
+  })
+
+  it('does not amplify burn newly applied by a damage modifier on Engulf', () => {
+    const card = createTestCard('engulf')
+    card.affixes = [{ definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 }]
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('burning', 0), createRosterEnemy('unburned', 1)],
+      openingHandSize: 1,
+    })
+    state.enemies[0].ailments.burn = 2
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) expect(played.state.enemies.map((enemy) => enemy.ailments.burn)).toEqual([7, 2])
+  })
+
+  it('detonates and removes each living enemy’s burn while ignoring block', () => {
+    const card = createTestCard('ignite')
+    const state = createCombatState([card], {
+      enemies: [
+        createRosterEnemy('burning', 0),
+        createRosterEnemy('unburned', 1),
+        createRosterEnemy('lethal', 2),
+        createRosterEnemy('fallen', 3),
+      ],
+      openingHandSize: 1,
+    })
+    state.enemies[0].ailments.burn = 3
+    state.enemies[0].block = 5
+    state.enemies[2].health = 7
+    state.enemies[2].ailments.burn = 999
+    state.enemies[2].block = 9
+    state.enemies[3].health = 0
+    state.enemies[3].ailments.burn = 4
+    const before = structuredClone(state)
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(state).toEqual(before)
+    expect(played).toMatchObject({ targeting: 'all-enemies', energySpent: 2, damageDealt: 10 })
+    expect(played.state.enemies.map(({ health, block, ailments }) => [health, block, ailments.burn]))
+      .toEqual([[17, 5, 0], [20, 0, 0], [0, 0, 0], [0, 0, 4]])
+    expect(played.state.discardPile).toContainEqual(card)
+  })
+
+  it('plays Ignite without changing enemies when none are burning', () => {
+    const card = createTestCard('ignite')
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('west', 0), createRosterEnemy('east', 1)],
+      openingHandSize: 1,
+    })
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.damageDealt).toBe(0)
+    expect(played.state.enemies).toEqual(state.enemies)
+    expect(played.state.energy).toBe(state.energy - 2)
+  })
+
+  it('rejects Ignite when the player has less than two energy', () => {
+    const card = createTestCard('ignite')
+    const state = createCombatState([card], { enemyHealth: 20, energy: 1, openingHandSize: 1 })
+    state.enemies[0].ailments.burn = 5
+    const before = structuredClone(state)
+
+    expect(playCard(state, card.id)).toMatchObject({ ok: false, error: { code: 'INSUFFICIENT_ENERGY' } })
+    expect(state).toEqual(before)
+  })
+
+  it('resolves Ignite defeats before on-kill affixes and finishes combat', () => {
+    const card = createTestCard('ignite')
+    card.affixes = [{
+      definitionId: 'of-the-red-reckoning', name: "of the Red Star's Triumph", type: 'suffix',
+      stat: 'utility', value: 1, effect: 'energy-if-kill',
+    }]
+    const state = createCombatState([card], { enemyHealth: 4, openingHandSize: 1 })
+    state.enemies[0].ailments.burn = 5
+    state.enemies[0].block = 7
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (played.ok) {
+      expect(played.state).toMatchObject({ phase: 'victory', energy: 2 })
+      expect(played.state.enemies[0]).toMatchObject({ health: 0, block: 0, ailments: { burn: 0 } })
+    }
+  })
+
+  it('does not consume burn newly applied by a damage modifier on Ignite', () => {
+    const card = createTestCard('ignite')
+    card.affixes = [{ definitionId: 'keen', name: 'Star-sighted', type: 'prefix', stat: 'damage', value: 3 }]
+    const state = createCombatState([card], {
+      enemies: [createRosterEnemy('burning', 0), createRosterEnemy('unburned', 1)],
+      openingHandSize: 1,
+    })
+    state.enemies[0].ailments.burn = 2
+
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.damageDealt).toBe(10)
+    expect(played.state.enemies.map(({ health, ailments }) => [health, ailments.burn]))
+      .toEqual([[13, 0], [17, 2]])
+  })
+
   it('applies self and untargeted cards without offering enemy targets', () => {
     const defense = createTestCard('frost-wall')
     const state = createCombatState([defense], {
@@ -545,21 +714,38 @@ describe('combat card effects', () => {
     expect(nextTurn.enemies[0].ailments.burn).toBe(1 + bonus)
   })
 
-  it('keeps additional burn within the existing stack cap', () => {
+  it.each([
+    [8, 13, 5],
+    [998, 999, 1],
+    [999, 999, 0],
+  ])('applies additional burn from %i stacks up to %i', (startingBurn, expectedBurn, appliedBurn) => {
     const card = createTestCard('ember-strike')
     card.affixes = [{
       definitionId: 'ember-fed', name: 'Ember-fed', type: 'prefix',
       stat: 'utility', value: 3, effect: 'additional-burn',
     }]
     const state = createCombatState([card], { enemyHealth: 50, openingHandSize: 1 })
-    state.enemies[0].ailments.burn = 8
+    state.enemies[0].ailments.burn = startingBurn
 
     const played = playCard(state, card.id)
     expect(played.ok).toBe(true)
     if (played.ok) {
-      expect(played.state.enemies[0].ailments.burn).toBe(9)
-      expect(played.state.combatLog).toContain('Applied 1 burn.')
+      expect(played.state.enemies[0].ailments.burn).toBe(expectedBurn)
+      expect(played.state.combatLog).toContain(`Applied ${appliedBurn} burn.`)
     }
+  })
+
+  it('deals and decays burn at the new cap at the end of the turn', () => {
+    const card = createTestCard('engulf')
+    const state = createCombatState([card], { enemyHealth: 1500, openingHandSize: 1 })
+    state.enemies[0].ailments.burn = 998
+    const played = playCard(state, card.id)
+
+    expect(played.ok).toBe(true)
+    if (!played.ok) return
+    expect(played.state.enemies[0].ailments.burn).toBe(999)
+    const nextTurn = endTurn(played.state)
+    expect(nextTurn.enemies[0]).toMatchObject({ health: 501, ailments: { burn: 998 } })
   })
 
   it('keeps Kindled on the played card without adding combat effects', () => {

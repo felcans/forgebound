@@ -29,9 +29,11 @@ describe('card base catalog', () => {
         baseBlock: base.blockRange.maxValue,
         baseUtility: base.utilityRange.maxValue,
       })
-      expect(base.utilityRange).toEqual(base.baseAffixes?.length
-        ? { minValue: 1, maxValue: 2 }
-        : { minValue: 0, maxValue: 0 })
+      if (base.id !== 'engulf' && base.id !== 'ignite') {
+        expect(base.utilityRange).toEqual(base.baseAffixes?.length
+          ? { minValue: 1, maxValue: 2 }
+          : { minValue: 0, maxValue: 0 })
+      }
     }
     expect(CARD_BASES.find((base) => base.id === 'ember-strike')).toMatchObject({
       damageRange: { minValue: 4, maxValue: 10 },
@@ -41,6 +43,11 @@ describe('card base catalog', () => {
       damageRange: { minValue: 0, maxValue: 0 },
       blockRange: { minValue: 3, maxValue: 9 },
     })
+  })
+
+  it.each([[0, 3], [0.5, 4], [0.999, 5]])('rolls Engulf burn at %f as %i', (random, burn) => {
+    const card = generateBaseCard(createStarterState(() => 0), 'engulf', () => random)
+    expect(card.baseUtility).toBe(burn)
   })
 
   describe('map rewards', () => {
@@ -84,7 +91,7 @@ describe('card base catalog', () => {
   })
 
   it('contains unique bases with category tags and elements only on attacks and spells', () => {
-    expect(CARD_BASES).toHaveLength(57)
+    expect(CARD_BASES).toHaveLength(59)
     expect(new Set(CARD_BASES.map((base) => base.id)).size).toBe(CARD_BASES.length)
 
     for (const base of CARD_BASES) {

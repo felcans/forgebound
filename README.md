@@ -41,9 +41,12 @@ Crafting randomness is injectable so engine behavior can be tested deterministic
 Cards can have up to three crafted modifiers in addition to their built-in effects. Normal cards have none, magic cards have one, and rare cards have two or three; legendary and mythic rarities do not depend on modifier count. Saved cards with more than three modifiers keep their first three.
 Craftable affixes have one definition per effect; damage and block modifiers roll from 1 to 3. Existing saved modifiers retain their effects and values.
 
-Card bases define damage, block, and utility ranges rather than fixed values. Ordinary nonzero damage and block range from three below to three above the old value (minimum 1); zero stays zero. Base utility effects roll from 1 to 2. New cards, including starter cards, roll their base values within those ranges; every successful crafting operation rerolls them. Existing saved cards retain their previous base values where possible, with utility effects capped at 2.
+Card bases define damage, block, and utility ranges rather than fixed values. Ordinary nonzero damage and block range from three below to three above the old value (minimum 1); zero stays zero. Most base utility effects roll from 1 to 2; Engulf rolls 3 to 5. New cards, including starter cards, roll their base values within those ranges; every successful crafting operation rerolls them. Existing saved cards retain their previous base values where possible.
 
 Incinerate rolls 1–3 base damage and gains 2 damage for each Kindled card in the combat deck, including cards in the hand, draw, discard, and exhaust piles. While Incinerate is held or selected, contributing cards in the hand glow orange.
+
+Engulf adds its rolled burn to each living enemy that was already burning, up to the cap of 999 burn.
+Ignite costs 2 energy and immediately deals each burning enemy's burn as damage, ignoring block, then removes that burn.
 
 Maps begin with a copy of the selected saved deck. After every victory, choose one of three cards for that run; neither rewards nor changes to the run deck are saved to the collection or deck. Reward rarity chances are 65% normal, 25% magic, 8% rare, 1.5% legendary, and 0.5% mythic. Legendary and mythic rewards currently use ordinary bases and modifiers without unique effects.
 
