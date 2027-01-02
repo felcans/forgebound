@@ -48,3 +48,21 @@ Incinerate rolls 1–3 base damage and gains 2 damage for each Kindled card in t
 Maps begin with a copy of the selected saved deck. After every victory, choose one of three cards for that run; neither rewards nor changes to the run deck are saved to the collection or deck. Reward rarity chances are 65% normal, 25% magic, 8% rare, 1.5% legendary, and 0.5% mythic. Legendary and mythic rewards currently use ordinary bases and modifiers without unique effects.
 
 Enemies follow their existing move cycles, rolling each move's damage or block within its listed range when the move starts. A guarding move grants block immediately at the start of that turn instead of attacking; any remaining enemy block expires at the end of the turn.
+
+## Combat animations
+
+Successful fire Spell plays use the shared combat animation coordinator. Gameplay
+resolves immediately; the enemy display catches up at impact, while card and
+turn input briefly wait for the projectile. Reduced motion skips the effect,
+and missing targets or graphics failures fall back to the committed result.
+
+To add an effect, implement the `CombatEffect` factory and register it in
+`COMBAT_EFFECTS` in `src/features/combat/animation/CombatAnimationCoordinator.ts`.
+Select it in `createCardPlayAnimation` in `combatAnimation.ts`, using the
+validated action and appropriate target types. Non-enemy effects may also
+need an element with `data-animation-target="<type>:<id>"`; enemy anchors use
+their existing `data-enemy-target` IDs. The request contract supports multiple
+targets and non-projectile effects, although only enemy-targeted fire Spells
+currently have a visual rule. Effects own and dispose their Three.js resources.
+They run in the existing renderer's frame loop, projected from viewport anchors
+onto a camera-facing plane and composited over the DOM interface.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Forge from './features/forge/ForgeScreen'
 import CombatScreen from './features/combat/CombatScreen'
 import CollectionScreen from './features/collection/CollectionScreen'
@@ -6,8 +6,12 @@ import DeckManagerScreen from './features/decks/DeckManagerScreen'
 import MapSelectionScreen from './features/maps/MapSelectionScreen'
 import { chooseMapReward, startMapRun, updateMapRunCombat } from './game/mapRun'
 import { endTurn, playCard } from './game/combat'
+import { CARD_BASES } from './game/cardbase'
+import { createCardPlayAnimation } from './features/combat/animation/combatAnimation'
+import type { CardPlayAnimationRequest, ViewportPoint } from './features/combat/animation/combatAnimation'
 import type { CardInstance, MapDefinition, MapRunState } from './game/types'
 import { GameCanvas } from './scene/GameCanvas'
+import { useReducedMotion } from './scene/useReducedMotion'
 import { useGameStore } from './stores/gameStore'
 import { DeckService } from './application/DeckService'
 import { GameService } from './application/GameService'
@@ -22,6 +26,28 @@ function App() {
   const selectCard = useGameStore((state) => state.selectCard)
   const [activeRun, setActiveRun] = useState<MapRunState | null>(null)
   const [combatNotice, setCombatNotice] = useState('')
+  const [animationRequests, setAnimationRequests] = useState<CardPlayAnimationRequest[]>([])
+  const [presentation, setPresentation] = useState<{ playId: string; run: MapRunState } | null>(null)
+  const pendingPlayId = useRef<string | null>(null)
+  const animationTimeout = useRef<number | null>(null)
+  const playSequence = useRef(0)
+  const reducedMotion = useReducedMotion()
+
+  const finishImpact = useCallback((playId: string) => {
+    if (pendingPlayId.current !== playId) return
+    pendingPlayId.current = null
+    if (animationTimeout.current !== null) window.clearTimeout(animationTimeout.current)
+    animationTimeout.current = null
+    setPresentation(null)
+  }, [])
+
+  const finishAnimation = useCallback((playId: string) => {
+    setAnimationRequests((requests) => requests.filter((request) => request.playId !== playId))
+  }, [])
+
+  useEffect(() => () => {
+    if (animationTimeout.current !== null) window.clearTimeout(animationTimeout.current)
+  }, [])
 
   useEffect(() => {
     const repository = new LocalGameRepository(window.localStorage)
@@ -40,19 +66,48 @@ function App() {
     setScene('combat')
   }
 
-  function playCombatCard(cardId: string, targetEnemyInstanceId: string | null) {
-    if (!activeRun || activeRun.status !== 'active') return
+  function playCombatCard(cardId: string, targetEnemyInstanceId: string | null, origin: ViewportPoint | null) {
+    if (!activeRun || activeRun.status !== 'active' || pendingPlayId.current) return
     const result = playCard(activeRun.combat, cardId, targetEnemyInstanceId)
     if (!result.ok) {
       setCombatNotice(result.error.message)
       return
     }
     setCombatNotice('')
-    setActiveRun(updateMapRunCombat(activeRun, result.state))
+    const nextRun = updateMapRunCombat(activeRun, result.state)
+    const base = CARD_BASES.find((candidate) => candidate.id === result.card.baseId)
+    if (!base) throw new Error(`Unknown played card base "${result.card.baseId}".`)
+    const playId = `play-${++playSequence.current}`
+    const request = reducedMotion
+      ? null
+      : createCardPlayAnimation(playId, cardId, base, result.targeting, result.targetEnemyIds, origin)
+    if (request) {
+      pendingPlayId.current = playId
+      setPresentation({
+        playId,
+        run: {
+          ...nextRun,
+          status: 'active',
+          rewards: null,
+          combat: {
+            ...result.state,
+            phase: 'player-turn',
+            enemies: activeRun.combat.enemies,
+            combatLog: activeRun.combat.combatLog,
+          },
+        },
+      })
+      setAnimationRequests((requests) => [...requests, request])
+      animationTimeout.current = window.setTimeout(() => {
+        finishImpact(playId)
+        finishAnimation(playId)
+      }, 1000)
+    }
+    setActiveRun(nextRun)
   }
 
   function finishPlayerTurn() {
-    if (!activeRun || activeRun.status !== 'active') return
+    if (!activeRun || activeRun.status !== 'active' || pendingPlayId.current) return
     const combat = endTurn(activeRun.combat)
     setCombatNotice('')
     setActiveRun(updateMapRunCombat(activeRun, combat))
@@ -65,6 +120,11 @@ function App() {
   }
 
   function leaveMap() {
+    if (animationTimeout.current !== null) window.clearTimeout(animationTimeout.current)
+    animationTimeout.current = null
+    pendingPlayId.current = null
+    setPresentation(null)
+    setAnimationRequests([])
     setActiveRun(null)
     setCombatNotice('')
     setScene('maps')
@@ -72,7 +132,11 @@ function App() {
 
   return (
     <div className="game-shell">
-      <GameCanvas />
+      <GameCanvas
+        animationRequests={animationRequests}
+        onAnimationImpact={finishImpact}
+        onAnimationComplete={finishAnimation}
+      />
       <div className="application-layer">
         {screen === 'title' && (
           <main className="title-screen">
@@ -139,9 +203,10 @@ function App() {
         )}
         {screen === 'combat' && activeRun && (
           <CombatScreen
-            run={activeRun}
+            run={presentation?.run ?? activeRun}
             actionNotice={combatNotice}
             onPlayCard={playCombatCard}
+            playbackPending={presentation !== null}
             onEndTurn={finishPlayerTurn}
             onChooseReward={chooseReward}
             onReturnToMaps={leaveMap}

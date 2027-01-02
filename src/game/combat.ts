@@ -45,6 +45,8 @@ export type PlayCardResult =
       ok: true
       state: CombatState
       card: CardInstance
+      targeting: CardTargeting
+      targetEnemyIds: string[]
       energySpent: number
       damageDealt: number
       blockGained: number
@@ -348,6 +350,8 @@ export function playCard(
     ok: true,
     state: nextState,
     card,
+    targeting,
+    targetEnemyIds: targets.map((target) => target.instanceId),
     energySpent,
     damageDealt,
     blockGained,

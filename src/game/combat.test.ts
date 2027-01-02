@@ -372,6 +372,8 @@ describe('combat card effects', () => {
     const played = playCard(state, card.id, 'east')
     expect(played.ok).toBe(true)
     if (!played.ok) return
+    expect(played.targeting).toBe('single-enemy')
+    expect(played.targetEnemyIds).toEqual(['east'])
     expect(played.state.enemies.map(({ instanceId, health }) => [instanceId, health]))
       .toEqual([['west', 20], ['east', 13]])
   })
@@ -396,6 +398,8 @@ describe('combat card effects', () => {
     })
     expect(played.ok).toBe(true)
     if (!played.ok) return
+    expect(played.targeting).toBe('all-enemies')
+    expect(played.targetEnemyIds).toEqual(['west', 'center'])
     expect(played.state.enemies.map(({ health, ailments }) => [health, ailments.burn]))
       .toEqual([[15, 2], [15, 2], [0, 0]])
     expect(played.state.energy).toBe(state.energy - 1)

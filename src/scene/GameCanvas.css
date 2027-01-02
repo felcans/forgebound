@@ -10,6 +10,15 @@
   display: block;
 }
 
+.combat-effects-overlay {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .webgl-fallback,
 .webgl-recovery-notice {
   position: absolute;

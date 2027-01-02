@@ -12,12 +12,14 @@ import {
 import { getMapDefinition } from '../../game/maps'
 import { CardDisplay } from '../cards/CardDisplay'
 import type { CardInstance, CardTargeting, CombatEnemyState, MapRunState } from '../../game/types'
+import type { ViewportPoint } from './animation/combatAnimation'
 import './CombatScreen.css'
 
 interface CombatScreenProps {
   run: MapRunState
   actionNotice: string
-  onPlayCard: (cardId: string, targetEnemyInstanceId: string | null) => void
+  onPlayCard: (cardId: string, targetEnemyInstanceId: string | null, origin: ViewportPoint | null) => void
+  playbackPending?: boolean
   onEndTurn: () => void
   onChooseReward: (cardId: string) => void
   onReturnToMaps: () => void
@@ -27,6 +29,7 @@ function CombatScreen({
   run,
   actionNotice,
   onPlayCard,
+  playbackPending = false,
   onEndTurn,
   onChooseReward,
   onReturnToMaps,
@@ -38,7 +41,7 @@ function CombatScreen({
     throw new Error('A victorious encounter must have card rewards.')
   }
   const combatDeck = getCombatDeck(combat)
-  const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active'
+  const isPlayerTurn = combat.phase === 'player-turn' && run.status === 'active' && !playbackPending
   const [isCombatLogOpen, setIsCombatLogOpen] = useState(false)
   const [interactionState, setInteraction] = useState<CardInteractionState>({ status: 'idle' })
   const combatScreenRef = useRef<HTMLElement>(null)
@@ -89,7 +92,16 @@ function CombatScreen({
   }
 
   function playSelectedCard(card: CardInstance, targetId: string | null) {
-    onPlayCard(card.id, targetId)
+    const rect = cardElementRefs.current.get(card.id)?.getBoundingClientRect()
+    const origin = rect && rect.width > 0 && rect.height > 0
+      ? {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        }
+      : null
+    onPlayCard(card.id, targetId, origin)
     setInteraction({ status: 'idle' })
   }
 
@@ -324,7 +336,7 @@ function CombatScreen({
             </div>
           </section>
 
-          <section className="combat-status-bar" aria-label="Player combat status">
+          <section className="combat-status-bar" aria-label="Player combat status" data-animation-target="player:player">
             <div className="player-vitality">
               <span className="status-icon" aria-hidden="true">♥</span>
               <span><span className="status-label">HEALTH</span><strong>{combat.playerHealth} <small>/ {combat.maxPlayerHealth}</small></strong></span>
